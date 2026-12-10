@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -52,4 +53,25 @@ export function gameDir(folder: string, kind: number) {
   }
   const isName = group !== "" && group !== "." && group !== ".." && !/[\\/]/.test(group);
   return isName ? join(dataDir(), "shared", group) : join(dataDir(), ".minecraft");
+}
+
+/** An instance's own cover, or else the version art OneClient has already downloaded. */
+export function artPath(folder: string, version: string, cover: string | null) {
+  if (cover && existsSync(join(instanceDir(folder), cover))) return join(instanceDir(folder), cover);
+
+  const caches = join(dataDir(), "metadata", "caches");
+  let arts: Record<string, string>;
+  try {
+    arts = JSON.parse(readFileSync(join(caches, "version-arts.json"), "utf8"));
+  } catch {
+    return undefined;
+  }
+  // 1.21.11 has its own art, 1.8.9 uses the one for 1.8.
+  const parts = version.split(".");
+  while (parts.length && !arts[parts.join(".")]) parts.pop();
+  const cached = (path: string) => {
+    const hash = createHash("sha1").update(`https://data-v2.polyfrost.org${path}`).digest("hex");
+    return [1200, 2560, 512].map((size) => join(caches, "images", `${hash}_${size}.webp`)).find(existsSync);
+  };
+  return cached(arts[parts.join(".")] ?? arts.default) ?? cached(arts.default);
 }

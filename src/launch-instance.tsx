@@ -1,4 +1,4 @@
-import { Action, ActionPanel, closeMainWindow, Icon, LaunchProps, List, open } from "@raycast/api";
+import { Action, ActionPanel, closeMainWindow, Grid, Icon, LaunchProps, open } from "@raycast/api";
 import { createDeeplink, executeSQL, showFailureToast, usePromise } from "@raycast/utils";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -6,22 +6,24 @@ import { join } from "node:path";
 import { useState } from "react";
 import { promisify } from "node:util";
 import { getAccounts, switchAccount } from "./accounts";
-import { OneClientError, requireOneClient } from "./oneclient";
-import { databasePath, gameDir, instanceDir } from "./paths";
+import { errorDetails, getOneClient, requireOneClient } from "./oneclient";
+import { artPath, databasePath, gameDir, instanceDir } from "./paths";
 
 interface Instance {
   name: string;
   folder_name: string;
   kind: number;
   mc_version: string;
+  cover_path: string | null;
 }
 
 async function getInstances() {
   await requireOneClient();
-  return executeSQL<Instance>(
+  const instances = await executeSQL<Instance>(
     databasePath(),
-    "SELECT name, folder_name, kind, mc_version FROM clusters ORDER BY last_played DESC, name",
+    "SELECT name, folder_name, kind, mc_version, cover_path FROM clusters ORDER BY last_played DESC, name",
   );
+  return instances.map((i) => ({ ...i, art: artPath(i.folder_name, i.mc_version, i.cover_path) }));
 }
 
 async function launch({ name, folder_name }: Instance, account: string) {
@@ -53,26 +55,34 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
   const { data: auth } = usePromise(async () => getAccounts(), [], { onError: () => {} });
 
   return (
-    <List
+    <Grid
+      columns={3}
+      aspectRatio="16/9"
+      fit={Grid.Fit.Fill}
       isLoading={isLoading}
       searchBarPlaceholder="Which instance?"
       searchBarAccessory={
         auth && (
-          <List.Dropdown tooltip="Account" defaultValue={auth.current} onChange={setAccount}>
+          <Grid.Dropdown tooltip="Account" defaultValue={auth.current} onChange={setAccount}>
             {auth.accounts.map(({ id, username, note }) => (
-              <List.Dropdown.Item key={id} value={id} title={note ? `${username} (${note})` : username} />
+              <Grid.Dropdown.Item key={id} value={id} title={note ? `${username} (${note})` : username} />
             ))}
-          </List.Dropdown>
+          </Grid.Dropdown>
         )
       }
     >
-      {error ? <OneClientError error={error} /> : <List.EmptyView icon={Icon.Box} title="No Instances" />}
+      <Grid.EmptyView
+        icon={error ? Icon.Warning : Icon.Box}
+        {...(error ? errorDetails(error) : { title: "No Instances" })}
+        actions={error && getOneClient}
+      />
       {data?.map((instance) => {
         const log = join(gameDir(instance.folder_name, instance.kind), "logs", "latest.log");
         return (
-          <List.Item
+          <Grid.Item
             key={instance.folder_name}
-            icon="extension-icon.png"
+            content={instance.art ?? "extension-icon.png"}
+            keywords={[instance.mc_version]}
             title={instance.name}
             actions={
               <ActionPanel>
@@ -91,6 +101,6 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
           />
         );
       })}
-    </List>
+    </Grid>
   );
 }
