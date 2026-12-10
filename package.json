@@ -1,0 +1,69 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "oneclient",
+  "title": "OneClient",
+  "description": "Launch and kill OneClient Minecraft instances, and browse their screenshots.",
+  "icon": "oneclient-icon.png",
+  "author": "simply-sunny",
+  "categories": [
+    "Applications"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "macOS",
+    "Windows"
+  ],
+  "commands": [
+    {
+      "name": "launch-instance",
+      "title": "Launch Instance",
+      "subtitle": "OneClient",
+      "description": "Pick a OneClient instance and launch it",
+      "mode": "view"
+    },
+    {
+      "name": "kill-instance",
+      "title": "Kill Instance",
+      "subtitle": "OneClient",
+      "description": "Kill a running OneClient instance",
+      "mode": "view",
+      "preferences": [
+        {
+          "name": "skipConfirm",
+          "type": "checkbox",
+          "title": "Confirmation",
+          "label": "Kill without asking",
+          "default": false,
+          "required": false,
+          "description": "Kill the game without a confirmation"
+        }
+      ]
+    },
+    {
+      "name": "screenshots",
+      "title": "Search Screenshots",
+      "subtitle": "OneClient",
+      "description": "View, open and copy screenshots from your OneClient instances",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.15.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.3.0",
+    "typescript": "^5.6.0"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}
