@@ -2,8 +2,6 @@
 
 <h1 align="center">OneClient for Raycast</h1>
 
-<p align="center">Launch instances and grab screenshots from Raycast.</p>
-
 <p align="center">
 <a href="https://github.com/simply-sunny/oneclient-raycast/releases/latest"><img src="https://img.shields.io/github/v/release/simply-sunny/oneclient-raycast" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
