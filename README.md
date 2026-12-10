@@ -20,9 +20,10 @@ npm install && npm run dev
 ## Features
 
 - Launch Instance
-- Quick Launch
+- Browse Instances
+- Stop Instance
+- Search Logs
 - Search Screenshots
-- Kill Instance
 
 What are you doing here without [OneClient](https://polyfrost.org/projects/oneclient)?
 

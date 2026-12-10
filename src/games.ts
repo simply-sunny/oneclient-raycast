@@ -1,23 +1,15 @@
-import {
-  Action,
-  ActionPanel,
-  Alert,
-  confirmAlert,
-  getPreferenceValues,
-  Icon,
-  List,
-  popToRoot,
-  showHUD,
-} from "@raycast/api";
-import { executeSQL, showFailureToast, usePromise } from "@raycast/utils";
+import { Alert, confirmAlert, getPreferenceValues, showToast, Toast } from "@raycast/api";
+import { executeSQL, showFailureToast } from "@raycast/utils";
 import { execFile } from "node:child_process";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
-import { OneClientError, requireOneClient } from "./oneclient";
+import { requireOneClient } from "./oneclient";
 import { databasePath } from "./paths";
 
-interface Game {
+export interface Game {
   name: string;
+  folder_name: string;
+  mc_version: string;
   pid: number;
   pid_started_at: number;
 }
@@ -43,11 +35,12 @@ async function isRunning({ pid, pid_started_at }: Game) {
   }
 }
 
-async function getRunning() {
+export async function getRunning() {
   await requireOneClient();
   const games = await executeSQL<Game>(
     databasePath(),
-    `SELECT c.name, s.pid, s.pid_started_at FROM game_sessions s JOIN clusters c ON c.id = s.cluster_id
+    `SELECT c.name, c.folder_name, c.mc_version, s.pid, s.pid_started_at
+     FROM game_sessions s JOIN clusters c ON c.id = s.cluster_id
      WHERE s.ended_at IS NULL AND s.pid IS NOT NULL AND s.pid_started_at IS NOT NULL ORDER BY s.started_at DESC`,
   );
   const alive = await Promise.all(games.map(isRunning));
@@ -62,61 +55,30 @@ async function exits(game: Game) {
   return false;
 }
 
-/** False if the user backed out. */
-async function kill(game: Game) {
+export async function stop(game: Game) {
   const { skipConfirm } = getPreferenceValues<Preferences>();
   if (!skipConfirm) {
     const confirmed = await confirmAlert({
-      title: `Kill ${game.name}?`,
+      title: `Stop ${game.name}?`,
       message: "Unsaved progress may be lost.",
-      primaryAction: { title: "Kill", style: Alert.ActionStyle.Destructive },
+      primaryAction: { title: "Stop", style: Alert.ActionStyle.Destructive },
     });
-    if (!confirmed) return false;
+    if (!confirmed) return;
   }
+  const toast = await showToast({ style: Toast.Style.Animated, title: `Stopping ${game.name}` });
   try {
     // Checked again because the list may have been open for a while.
     if (await isRunning(game)) {
       process.kill(game.pid, "SIGTERM");
       if (!(await exits(game))) {
+        toast.title = `Force stopping ${game.name}`;
         process.kill(game.pid, "SIGKILL");
         if (!(await exits(game))) throw new Error("It is still running");
       }
     }
-    await showHUD(`Killed ${game.name}`);
+    toast.style = Toast.Style.Success;
+    toast.title = `Stopped ${game.name}`;
   } catch (error) {
-    await showFailureToast(error, { title: `Could not kill ${game.name}` });
+    await showFailureToast(error, { title: `Could not stop ${game.name}` });
   }
-  return true;
-}
-
-export default function KillInstance() {
-  const { data, error, isLoading } = usePromise(getRunning, [], {
-    onError: () => {},
-    // The picker is only for choosing between several.
-    onData: async (games) => {
-      if (games.length === 0) await showHUD("Nothing is running");
-      // With nothing to pick from, backing out leaves the command.
-      if (games.length === 1 && !(await kill(games[0]))) await popToRoot();
-    },
-  });
-
-  return (
-    <List isLoading={isLoading || (!error && (data?.length ?? 0) < 2)} searchBarPlaceholder="Which instance?">
-      {error && <OneClientError error={error} />}
-      {data &&
-        data.length > 1 &&
-        data.map((game) => (
-          <List.Item
-            key={game.pid}
-            icon="extension-icon.png"
-            title={game.name}
-            actions={
-              <ActionPanel>
-                <Action title="Kill Instance" icon={Icon.XMarkCircle} onAction={() => kill(game)} />
-              </ActionPanel>
-            }
-          />
-        ))}
-    </List>
-  );
 }

@@ -1,46 +1,9 @@
-import { Action, ActionPanel, closeMainWindow, Grid, Icon, LaunchProps, open } from "@raycast/api";
-import { createDeeplink, executeSQL, showFailureToast, usePromise } from "@raycast/utils";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { Action, ActionPanel, Grid, Icon, LaunchProps } from "@raycast/api";
+import { usePromise } from "@raycast/utils";
 import { useState } from "react";
-import { promisify } from "node:util";
-import { getAccounts, switchAccount } from "./accounts";
-import { errorDetails, getOneClient, requireOneClient } from "./oneclient";
-import { artPath, databasePath, gameDir, instanceDir } from "./paths";
-
-interface Instance {
-  name: string;
-  folder_name: string;
-  kind: number;
-  mc_version: string;
-  cover_path: string | null;
-}
-
-async function getInstances() {
-  await requireOneClient();
-  const instances = await executeSQL<Instance>(
-    databasePath(),
-    "SELECT name, folder_name, kind, mc_version, cover_path FROM clusters ORDER BY last_played DESC, name",
-  );
-  return instances.map((i) => ({ ...i, art: artPath(i.folder_name, i.mc_version, i.cover_path) }));
-}
-
-async function launch({ name, folder_name }: Instance, account: string) {
-  try {
-    if (account) switchAccount(account);
-    if (process.platform === "darwin") {
-      // macOS has no oneclient:// links. A second copy of the app passes the request to the one already open.
-      const args = ["-n", "-b", "org.polyfrost.OneClient", "--args", "--launch", folder_name];
-      await promisify(execFile)("/usr/bin/open", args);
-    } else {
-      await open(`oneclient://launch/${encodeURIComponent(folder_name)}`);
-    }
-    await closeMainWindow();
-  } catch (error) {
-    await showFailureToast(error, { title: `Could not launch ${name}` });
-  }
-}
+import { getAccounts } from "./accounts";
+import { CreateQuickLaunch, getInstances, launch, versionLabel } from "./instances";
+import { errorDetails, getOneClient } from "./oneclient";
 
 export default function LaunchInstance({ launchContext }: LaunchProps<{ launchContext?: { folder: string } }>) {
   // Empty until the dropdown reports a choice, which leaves the current account alone.
@@ -49,7 +12,7 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
     onError: () => {},
     onData: async (instances) => {
       const quick = instances.find((i) => i.folder_name === launchContext?.folder);
-      if (quick) await launch(quick, "");
+      if (quick) await launch(quick);
     },
   });
   const { data: auth } = usePromise(async () => getAccounts(), [], { onError: () => {} });
@@ -76,31 +39,21 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
         {...(error ? errorDetails(error) : { title: "No Instances" })}
         actions={error && getOneClient}
       />
-      {data?.map((instance) => {
-        const log = join(gameDir(instance.folder_name, instance.kind), "logs", "latest.log");
-        return (
-          <Grid.Item
-            key={instance.folder_name}
-            content={instance.art ?? "extension-icon.png"}
-            keywords={[instance.mc_version]}
-            title={instance.name}
-            actions={
-              <ActionPanel>
-                <Action title="Launch Instance" icon={Icon.Play} onAction={() => launch(instance, account)} />
-                <Action.CreateQuicklink
-                  title="Create Quick Launch"
-                  quicklink={{
-                    name: `Launch ${instance.name}`,
-                    link: createDeeplink({ command: "launch-instance", context: { folder: instance.folder_name } }),
-                  }}
-                />
-                <Action.Open title="Open Folder" icon={Icon.Folder} target={instanceDir(instance.folder_name)} />
-                {existsSync(log) && <Action.Open title="Open Latest Log" icon={Icon.Document} target={log} />}
-              </ActionPanel>
-            }
-          />
-        );
-      })}
+      {data?.map((instance) => (
+        <Grid.Item
+          key={instance.folder_name}
+          content={instance.art ?? "extension-icon.png"}
+          title={instance.name}
+          subtitle={versionLabel(instance)}
+          keywords={[instance.mc_version]}
+          actions={
+            <ActionPanel>
+              <Action title="Launch Instance" icon={Icon.Play} onAction={() => launch(instance, account)} />
+              <CreateQuickLaunch instance={instance} />
+            </ActionPanel>
+          }
+        />
+      ))}
     </Grid>
   );
 }
