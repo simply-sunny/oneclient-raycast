@@ -1,7 +1,5 @@
 <p align="center">
 <img src="media/icon-dark.png" width="128" alt="OneClient icon, dark">
-&nbsp;&nbsp;
-<img src="media/icon-light.png" width="128" alt="OneClient icon, light">
 </p>
 
 <h1 align="center">OneClient for Raycast</h1>
