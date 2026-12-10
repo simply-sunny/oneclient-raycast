@@ -3,7 +3,7 @@
   "name": "oneclient",
   "title": "OneClient",
   "description": "Launch and kill OneClient Minecraft instances, and browse their screenshots.",
-  "icon": "oneclient-icon.png",
+  "icon": "extension-icon.png",
   "author": "simply-sunny",
   "categories": [
     "Applications"

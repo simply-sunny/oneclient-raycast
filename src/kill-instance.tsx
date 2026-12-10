@@ -93,7 +93,7 @@ export default function KillInstance() {
         data.map((game) => (
           <List.Item
             key={game.pid}
-            icon="oneclient-icon.png"
+            icon="extension-icon.png"
             title={game.name}
             actions={
               <ActionPanel>

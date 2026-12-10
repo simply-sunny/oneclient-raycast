@@ -61,7 +61,7 @@ export default function LaunchInstance() {
       {data?.map((instance) => (
         <List.Item
           key={instance.folder_name}
-          icon="oneclient-icon.png"
+          icon="extension-icon.png"
           title={instance.name}
           actions={
             <ActionPanel>
