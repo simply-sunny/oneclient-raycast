@@ -9,16 +9,20 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-<h3 align="center">Install</h3>
+## Install
 
-<p align="center">Download the source from the latest release, then run <code>npm install && npm run dev</code> in that folder.</p>
+Download the source from the latest release, then run this in that folder:
 
-<h3 align="center">Use</h3>
+```sh
+npm install && npm run dev
+```
 
-<p align="center">Open Raycast, run <b>Launch Instance</b>, and pick an instance. The dropdown in the top right switches account.<br><b>Search Screenshots</b> opens and copies your screenshots.<br><b>Kill Instance</b> closes the running game.</p>
+## Use
 
-<p align="center">Needs <a href="https://polyfrost.org/projects/oneclient">OneClient</a>.</p>
+- **Launch Instance**: pick an instance. The dropdown in the top right switches account.
+- **Search Screenshots**: open and copy your screenshots.
+- **Kill Instance**: close the running game.
 
-<br>
+Needs [OneClient](https://polyfrost.org/projects/oneclient).
 
-<p align="center">Having a problem? <a href="https://github.com/simply-sunny/oneclient-raycast/issues/new/choose">Make an issue.</a></p>
+Having a problem? [Make an issue.](https://github.com/simply-sunny/oneclient-raycast/issues/new/choose)
