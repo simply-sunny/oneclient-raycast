@@ -1,0 +1,42 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: [bug]
+body:
+  - type: input
+    id: oneclient
+    attributes:
+      label: OneClient version
+    validations:
+      required: true
+  - type: input
+    id: raycast
+    attributes:
+      label: Raycast version
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: "macOS 27.3"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run Launch Instance
+        2. ...
+  - type: textarea
+    id: error
+    attributes:
+      label: Error or screenshot
+      description: Raycast's error toast has a "Copy Logs" action. Remove anything private before pasting.
