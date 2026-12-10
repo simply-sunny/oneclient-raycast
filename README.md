@@ -15,12 +15,12 @@ Download the source from the latest release, then run this in that folder:
 npm install && npm run dev
 ```
 
-## Use
+## Features
 
-- **Launch Instance**: pick an instance. The dropdown in the top right switches account.
-- **Search Screenshots**: open and copy your screenshots.
-- **Kill Instance**: close the running game.
+- Launching Instances
+- Search Screenshots
+- Kill Instance
 
-Needs [OneClient](https://polyfrost.org/projects/oneclient).
+What are you doing here without [OneClient](https://polyfrost.org/projects/oneclient)?
 
 Having a problem? [Make an issue.](https://github.com/simply-sunny/oneclient-raycast/issues/new/choose)
