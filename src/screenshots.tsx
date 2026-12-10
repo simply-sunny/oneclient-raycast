@@ -27,8 +27,9 @@ async function getScreenshots() {
   return { screenshots, instances };
 }
 
-export default function Screenshots() {
-  const [instance, setInstance] = useState("all");
+/** Browse Instances passes an instance to start on. Otherwise the last choice is remembered. */
+export default function Screenshots({ instance: only }: { instance?: string }) {
+  const [instance, setInstance] = useState(only ?? "all");
   const { data, error, isLoading } = usePromise(getScreenshots, [], { onError: () => {} });
   const shown = data?.screenshots.filter(
     (s) => instance === "all" || s.instances.some((i) => i.folder_name === instance),
@@ -42,7 +43,7 @@ export default function Screenshots() {
       searchBarPlaceholder="Search screenshots"
       searchBarAccessory={
         data && (
-          <Grid.Dropdown id="instance" tooltip="Instance" storeValue onChange={setInstance}>
+          <Grid.Dropdown id="instance" tooltip="Instance" defaultValue={only} storeValue={!only} onChange={setInstance}>
             <Grid.Dropdown.Item value="all" title="All Instances" />
             {data.instances.map((i) => (
               <Grid.Dropdown.Item key={i.folder_name} value={i.folder_name} title={i.name} />

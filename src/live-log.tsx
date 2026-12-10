@@ -1,16 +1,28 @@
-import { Action, ActionPanel, Detail } from "@raycast/api";
+import { Action, ActionPanel, List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { open } from "node:fs/promises";
 import { useEffect } from "react";
 
-/** The end of the log, newest line first, because Raycast opens a page at the top and can't scroll it down. */
+/** The last lines of the log, each identified by where it sits in the file. */
 async function tail(path: string) {
   const file = await open(path);
   try {
     const { size } = await file.stat();
     const length = Math.min(size, 16384);
     const { buffer } = await file.read(Buffer.alloc(length), 0, length, size - length);
-    return buffer.toString().trimEnd().split("\n").slice(-100).reverse().join("\n");
+    let position = size + 1;
+    const lines = buffer
+      .toString()
+      .split("\n")
+      .reverse()
+      .map((text) => {
+        position -= Buffer.byteLength(text) + 1;
+        return { id: String(position), text: text.trimEnd() };
+      });
+    return lines
+      .filter((line) => line.text)
+      .slice(0, 100)
+      .reverse();
   } finally {
     await file.close();
   }
@@ -24,16 +36,26 @@ export function LiveLog({ title, path }: { title: string; path: string }) {
   }, [revalidate]);
 
   return (
-    <Detail
+    // A list, because selecting the last line is the only way to open already scrolled to the bottom.
+    <List
       navigationTitle={title}
-      isLoading={data === undefined}
-      markdown={data === undefined ? "" : `~~~~\n${data}\n~~~~`}
-      actions={
-        <ActionPanel>
-          <Action.Open title="Open Latest Log" target={path} />
-          <Action.CopyToClipboard title="Copy Log Path" content={path} />
-        </ActionPanel>
-      }
-    />
+      isLoading={!data}
+      searchBarPlaceholder="Filter the log"
+      selectedItemId={data?.at(-1)?.id}
+    >
+      {data?.map(({ id, text }) => (
+        <List.Item
+          key={id}
+          id={id}
+          title={{ value: text, tooltip: text }}
+          actions={
+            <ActionPanel>
+              <Action.CopyToClipboard title="Copy Line" content={text} />
+              <Action.Open title="Open Latest Log" target={path} />
+            </ActionPanel>
+          }
+        />
+      ))}
+    </List>
   );
 }
