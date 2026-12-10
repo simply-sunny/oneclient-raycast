@@ -20,6 +20,7 @@ npm install && npm run dev
 ## Features
 
 - Launch Instance
+- Quick Launch
 - Search Screenshots
 - Kill Instance
 

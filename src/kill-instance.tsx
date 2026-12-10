@@ -11,6 +11,7 @@ import {
 } from "@raycast/api";
 import { executeSQL, showFailureToast, usePromise } from "@raycast/utils";
 import { execFile } from "node:child_process";
+import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 import { OneClientError, requireOneClient } from "./oneclient";
 import { databasePath } from "./paths";
@@ -53,6 +54,14 @@ async function getRunning() {
   return games.filter((_, i) => alive[i]);
 }
 
+async function exits(game: Game) {
+  for (let i = 0; i < 20; i++) {
+    if (!(await isRunning(game))) return true;
+    await setTimeout(250);
+  }
+  return false;
+}
+
 /** False if the user backed out. */
 async function kill(game: Game) {
   const { skipConfirm } = getPreferenceValues<Preferences>();
@@ -66,7 +75,13 @@ async function kill(game: Game) {
   }
   try {
     // Checked again because the list may have been open for a while.
-    if (await isRunning(game)) process.kill(game.pid, "SIGTERM");
+    if (await isRunning(game)) {
+      process.kill(game.pid, "SIGTERM");
+      if (!(await exits(game))) {
+        process.kill(game.pid, "SIGKILL");
+        if (!(await exits(game))) throw new Error("It is still running");
+      }
+    }
     await showHUD(`Killed ${game.name}`);
   } catch (error) {
     await showFailureToast(error, { title: `Could not kill ${game.name}` });

@@ -35,9 +35,13 @@ export function authPath() {
   return join(configDir(), "auth.json");
 }
 
+export function instanceDir(folder: string) {
+  return join(dataDir(), "clusters", folder);
+}
+
 /** The folder Minecraft runs in. Some instances have their own, others share one. */
 export function gameDir(folder: string, kind: number) {
-  const instance = join(dataDir(), "clusters", folder);
+  const instance = instanceDir(folder);
   if (kind !== 0 || existsSync(join(instance, ".dedicated_directory"))) return instance;
 
   let group = "";
