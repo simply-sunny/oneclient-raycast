@@ -3,13 +3,13 @@
 <h1 align="center">OneClient for Raycast</h1>
 
 <p align="center">
-<a href="https://github.com/simply-sunny/oneclient-raycast/releases/latest"><img src="https://img.shields.io/github/v/release/simply-sunny/oneclient-raycast" alt="Latest release"></a>
+<img src="https://img.shields.io/badge/release-coming%20soon-blue" alt="Release coming soon">
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
 ## Install
 
-Download the source from the latest release, then run this in that folder:
+Download the source, then run this in that folder:
 
 ```sh
 npm install && npm run dev
