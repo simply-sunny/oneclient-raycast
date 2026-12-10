@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/icon-metallic@dark.png" width="128" alt="OneClient icon"></p>
+<p align="center"><img src="media/icon-metallic.png" width="128" alt="OneClient icon"></p>
 
 <h1 align="center">OneClient for Raycast</h1>
 

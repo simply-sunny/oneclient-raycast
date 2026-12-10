@@ -12,7 +12,6 @@ import {
 import { executeSQL, showFailureToast, usePromise } from "@raycast/utils";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { instanceIcon } from "./icon";
 import { OneClientError, requireOneClient } from "./oneclient";
 import { databasePath } from "./paths";
 
@@ -94,7 +93,7 @@ export default function KillInstance() {
         data.map((game) => (
           <List.Item
             key={game.pid}
-            icon={instanceIcon()}
+            icon="extension-icon.png"
             title={game.name}
             actions={
               <ActionPanel>

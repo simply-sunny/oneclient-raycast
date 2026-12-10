@@ -15,32 +15,6 @@
   ],
   "preferences": [
     {
-      "name": "icon",
-      "type": "dropdown",
-      "title": "List Icon",
-      "description": "The icon shown next to each instance",
-      "default": "system",
-      "required": false,
-      "data": [
-        {
-          "title": "System",
-          "value": "system"
-        },
-        {
-          "title": "Light",
-          "value": "light"
-        },
-        {
-          "title": "Dark",
-          "value": "dark"
-        },
-        {
-          "title": "Metallic",
-          "value": "metallic"
-        }
-      ]
-    },
-    {
       "name": "skipConfirm",
       "type": "checkbox",
       "title": "Confirmation",
