@@ -39,6 +39,15 @@
           "value": "metallic"
         }
       ]
+    },
+    {
+      "name": "skipConfirm",
+      "type": "checkbox",
+      "title": "Kill Instance",
+      "label": "Kill without asking",
+      "default": false,
+      "required": false,
+      "description": "Kill the game without a confirmation"
     }
   ],
   "commands": [
@@ -54,18 +63,7 @@
       "title": "Kill Instance",
       "subtitle": "OneClient",
       "description": "Kill a running OneClient instance",
-      "mode": "view",
-      "preferences": [
-        {
-          "name": "skipConfirm",
-          "type": "checkbox",
-          "title": "Confirmation",
-          "label": "Kill without asking",
-          "default": false,
-          "required": false,
-          "description": "Kill the game without a confirmation"
-        }
-      ]
+      "mode": "view"
     },
     {
       "name": "screenshots",

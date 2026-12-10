@@ -56,7 +56,7 @@ async function getRunning() {
 
 /** False if the user backed out. */
 async function kill(game: Game) {
-  const { skipConfirm } = getPreferenceValues<Preferences.KillInstance>();
+  const { skipConfirm } = getPreferenceValues<Preferences>();
   if (!skipConfirm) {
     const confirmed = await confirmAlert({
       title: `Kill ${game.name}?`,
