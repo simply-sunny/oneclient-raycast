@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { useState } from "react";
 import { promisify } from "node:util";
 import { getAccounts, switchAccount } from "./accounts";
+import { instanceIcon } from "./icon";
 import { OneClientError, requireOneClient } from "./oneclient";
 import { databasePath } from "./paths";
 
@@ -61,7 +62,7 @@ export default function LaunchInstance() {
       {data?.map((instance) => (
         <List.Item
           key={instance.folder_name}
-          icon="extension-icon.png"
+          icon={instanceIcon()}
           title={instance.name}
           actions={
             <ActionPanel>
