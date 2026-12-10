@@ -17,7 +17,7 @@ npm install && npm run dev
 
 ## Features
 
-- Launching Instances
+- Launch Instance
 - Search Screenshots
 - Kill Instance
 

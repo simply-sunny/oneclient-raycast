@@ -43,7 +43,7 @@
     {
       "name": "skipConfirm",
       "type": "checkbox",
-      "title": "Kill Instance",
+      "title": "Confirmation",
       "label": "Kill without asking",
       "default": false,
       "required": false,
