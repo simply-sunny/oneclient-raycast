@@ -52,11 +52,13 @@ export default function BrowseInstances() {
                   {existsSync(screenshots) && (
                     <Action.Open title="Open Screenshots Folder" icon={Icon.Image} target={screenshots} />
                   )}
-                  <Action.Open
-                    title="Open Instance Folder"
-                    icon={Icon.Box}
-                    target={instanceDir(instance.folder_name)}
-                  />
+                  {folder !== instanceDir(instance.folder_name) && (
+                    <Action.Open
+                      title="Open Instance Folder"
+                      icon={Icon.Box}
+                      target={instanceDir(instance.folder_name)}
+                    />
+                  )}
                   <Action.CopyToClipboard title="Copy Game Folder Path" content={folder} />
                 </ActionPanel.Section>
                 <ActionPanel.Section title="Play">

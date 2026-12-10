@@ -3,6 +3,7 @@ import { usePromise } from "@raycast/utils";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { byGameDir, getInstances } from "./instances";
+import { LiveLog } from "./live-log";
 import { OneClientError } from "./oneclient";
 
 async function getLogs() {
@@ -43,6 +44,11 @@ export default function SearchLogs() {
           accessories={[{ date: modified, tooltip: modified.toLocaleString() }]}
           actions={
             <ActionPanel>
+              <Action.Push
+                title="View Live Log"
+                icon={Icon.Terminal}
+                target={<LiveLog title={sharing.map((i) => i.name).join(", ")} path={path} />}
+              />
               <Action.Open title="Open Latest Log" icon={Icon.Document} target={path} />
               <Action.Open title="Open Logs Folder" icon={Icon.Folder} target={join(path, "..")} />
               <Action.CopyToClipboard title="Copy Log File" content={{ file: path }} />
