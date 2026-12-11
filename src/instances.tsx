@@ -3,7 +3,6 @@ import { createDeeplink, executeSQL, showFailureToast } from "@raycast/utils";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { switchAccount } from "./accounts";
 import { requireOneClient } from "./oneclient";
 import { artPath, databasePath, gameDir } from "./paths";
 
@@ -40,10 +39,8 @@ export function byGameDir(instances: Instance[]) {
   return [...folders];
 }
 
-/** An empty account leaves the current one alone. */
-export async function launch({ name, folder_name }: Instance, account = "") {
+export async function launch({ name, folder_name }: Instance) {
   try {
-    if (account) switchAccount(account);
     if (process.platform === "darwin") {
       // macOS has no oneclient:// links. A second copy of the app passes the request to the one already open.
       const args = ["-n", "-b", "org.polyfrost.OneClient", "--args", "--launch", folder_name];

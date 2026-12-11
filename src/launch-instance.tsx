@@ -1,13 +1,9 @@
 import { Action, ActionPanel, Grid, Icon, LaunchProps } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
-import { useState } from "react";
-import { getAccounts } from "./accounts";
 import { CreateQuickLaunch, getInstances, launch, versionLabel } from "./instances";
 import { errorDetails, getOneClient } from "./oneclient";
 
 export default function LaunchInstance({ launchContext }: LaunchProps<{ launchContext?: { folder: string } }>) {
-  // Empty until the dropdown reports a choice, which leaves the current account alone.
-  const [account, setAccount] = useState("");
   const { data, error, isLoading } = usePromise(getInstances, [], {
     onError: () => {},
     onData: async (instances) => {
@@ -15,7 +11,6 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
       if (quick) await launch(quick);
     },
   });
-  const { data: auth } = usePromise(async () => getAccounts(), [], { onError: () => {} });
 
   return (
     <Grid
@@ -24,15 +19,6 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
       fit={Grid.Fit.Fill}
       isLoading={isLoading}
       searchBarPlaceholder="Which instance?"
-      searchBarAccessory={
-        auth && (
-          <Grid.Dropdown tooltip="Account" defaultValue={auth.current} onChange={setAccount}>
-            {auth.accounts.map(({ id, username, note }) => (
-              <Grid.Dropdown.Item key={id} value={id} title={note ? `${username} (${note})` : username} />
-            ))}
-          </Grid.Dropdown>
-        )
-      }
     >
       <Grid.EmptyView
         icon={error ? Icon.Warning : Icon.Box}
@@ -48,7 +34,7 @@ export default function LaunchInstance({ launchContext }: LaunchProps<{ launchCo
           keywords={[instance.mc_version]}
           actions={
             <ActionPanel>
-              <Action title="Launch Instance" icon={Icon.Play} onAction={() => launch(instance, account)} />
+              <Action title="Launch Instance" icon={Icon.Play} onAction={() => launch(instance)} />
               <CreateQuickLaunch instance={instance} />
             </ActionPanel>
           }

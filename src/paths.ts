@@ -31,11 +31,6 @@ export function databasePath() {
   return join(dataDir(), "user_data.db");
 }
 
-/** Accounts stay in the config folder even when the data folder is moved. */
-export function authPath() {
-  return join(configDir(), "auth.json");
-}
-
 export function instanceDir(folder: string) {
   return join(dataDir(), "clusters", folder);
 }
