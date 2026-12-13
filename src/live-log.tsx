@@ -1,4 +1,4 @@
-import { Action, ActionPanel, List } from "@raycast/api";
+import { Action, ActionPanel, Icon, Keyboard, List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { open } from "node:fs/promises";
 import { useEffect } from "react";
@@ -29,7 +29,7 @@ async function tail(path: string) {
 }
 
 export function LiveLog({ title, path }: { title: string; path: string }) {
-  const { data, revalidate } = usePromise(tail, [path]);
+  const { data, error, isLoading, revalidate } = usePromise(tail, [path], { onError: () => {} });
   useEffect(() => {
     const timer = setInterval(revalidate, 1000);
     return () => clearInterval(timer);
@@ -39,10 +39,27 @@ export function LiveLog({ title, path }: { title: string; path: string }) {
     // A list, because selecting the last line is the only way to open already scrolled to the bottom.
     <List
       navigationTitle={title}
-      isLoading={!data}
+      isLoading={isLoading}
       searchBarPlaceholder="Filter the log"
       selectedItemId={data?.at(-1)?.id}
     >
+      {error && (
+        <List.EmptyView
+          icon={Icon.Warning}
+          title="Could Not Read Log"
+          description={error.message}
+          actions={
+            <ActionPanel>
+              <Action
+                title="Retry"
+                icon={Icon.ArrowClockwise}
+                shortcut={Keyboard.Shortcut.Common.Refresh}
+                onAction={revalidate}
+              />
+            </ActionPanel>
+          }
+        />
+      )}
       {data?.map(({ id, text }) => (
         <List.Item
           key={id}

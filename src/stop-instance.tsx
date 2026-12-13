@@ -33,6 +33,7 @@ export default function StopInstance() {
               <Action
                 title="Stop Instance"
                 icon={Icon.Stop}
+                style={Action.Style.Destructive}
                 onAction={async () => {
                   await stop(game);
                   revalidate();

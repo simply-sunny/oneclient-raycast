@@ -66,6 +66,7 @@ export default function BrowseInstances() {
                     <Action
                       title="Stop Instance"
                       icon={Icon.Stop}
+                      style={Action.Style.Destructive}
                       onAction={async () => {
                         await stop(game);
                         revalidate();

@@ -4,10 +4,6 @@
 
 <h1 align="center">OneClient for Raycast</h1>
 
-<p align="center">
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
-</p>
-
 ## Features
 
 - Launch Instance

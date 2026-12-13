@@ -1,5 +1,5 @@
 import { Alert, confirmAlert, getPreferenceValues, showToast, Toast } from "@raycast/api";
-import { executeSQL, showFailureToast } from "@raycast/utils";
+import { executeSQL, runPowerShellScript, showFailureToast } from "@raycast/utils";
 import { execFile } from "node:child_process";
 import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -20,7 +20,7 @@ const run = promisify(execFile);
 async function startTime(pid: number) {
   if (process.platform === "win32") {
     const script = `[DateTimeOffset]::new((Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeSeconds()`;
-    return Number((await run("powershell", ["-NoProfile", "-Command", script])).stdout);
+    return Number(await runPowerShellScript(script));
   }
   const { stdout } = await run("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { env: { LC_ALL: "C" } });
   return Date.parse(stdout.trim()) / 1000;

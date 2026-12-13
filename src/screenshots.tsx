@@ -19,8 +19,8 @@ async function getScreenshots() {
     const files = await readdir(join(folder, "screenshots")).catch(() => []);
     for (const file of files.filter((f) => /\.(png|jpe?g)$/i.test(f))) {
       const path = join(folder, "screenshots", file);
-      const { birthtime } = await stat(path);
-      screenshots.push({ path, instances: sharing, taken: birthtime });
+      const info = await stat(path).catch(() => undefined);
+      if (info) screenshots.push({ path, instances: sharing, taken: info.birthtime });
     }
   }
   screenshots.sort((a, b) => b.taken.getTime() - a.taken.getTime());
