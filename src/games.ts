@@ -1,8 +1,8 @@
 import { Alert, confirmAlert, getPreferenceValues, showToast, Toast } from "@raycast/api";
 import { executeSQL, runPowerShellScript, showFailureToast } from "@raycast/utils";
 import { execFile } from "node:child_process";
-import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
+import { oneclient } from "./cli";
 import { requireOneClient } from "./oneclient";
 import { databasePath } from "./paths";
 
@@ -47,14 +47,6 @@ export async function getRunning() {
   return games.filter((_, i) => alive[i]);
 }
 
-async function exits(game: Game) {
-  for (let i = 0; i < 20; i++) {
-    if (!(await isRunning(game))) return true;
-    await setTimeout(250);
-  }
-  return false;
-}
-
 export async function stop(game: Game) {
   const { skipConfirm } = getPreferenceValues<Preferences>();
   if (!skipConfirm) {
@@ -67,15 +59,7 @@ export async function stop(game: Game) {
   }
   const toast = await showToast({ style: Toast.Style.Animated, title: `Stopping ${game.name}` });
   try {
-    // Checked again because the list may have been open for a while.
-    if (await isRunning(game)) {
-      process.kill(game.pid, "SIGTERM");
-      if (!(await exits(game))) {
-        toast.title = `Force stopping ${game.name}`;
-        process.kill(game.pid, "SIGKILL");
-        if (!(await exits(game))) throw new Error("It is still running");
-      }
-    }
+    await oneclient("cluster", game.folder_name, "stop");
     toast.style = Toast.Style.Success;
     toast.title = `Stopped ${game.name}`;
   } catch (error) {

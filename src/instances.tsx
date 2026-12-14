@@ -1,8 +1,7 @@
-import { Action, closeMainWindow, environment, Icon, open } from "@raycast/api";
+import { Action, environment, Icon, showHUD, showToast, Toast } from "@raycast/api";
 import { createDeeplink, executeSQL, showFailureToast } from "@raycast/utils";
-import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { oneclient } from "./cli";
 import { requireOneClient } from "./oneclient";
 import { artPath, databasePath, gameDir } from "./paths";
 
@@ -40,15 +39,10 @@ export function byGameDir(instances: Instance[]) {
 }
 
 export async function launch({ name, folder_name }: Instance) {
+  await showToast({ style: Toast.Style.Animated, title: `Launching ${name}` });
   try {
-    if (process.platform === "darwin") {
-      // macOS has no oneclient:// links. A second copy of the app passes the request to the one already open.
-      const args = ["-n", "-b", "org.polyfrost.OneClient", "--args", "--launch", folder_name];
-      await promisify(execFile)("/usr/bin/open", args);
-    } else {
-      await open(`oneclient://launch/${encodeURIComponent(folder_name)}`);
-    }
-    await closeMainWindow();
+    await oneclient("cluster", folder_name, "launch", "--detach");
+    await showHUD(`${name} is running`);
   } catch (error) {
     await showFailureToast(error, { title: `Could not launch ${name}` });
   }

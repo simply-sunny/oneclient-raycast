@@ -12,6 +12,6 @@
 - Search Logs
 - Search Screenshots
 
-Needs [OneClient](https://polyfrost.org/projects/oneclient) installed and opened once.
+Needs [OneClient](https://polyfrost.org/projects/oneclient) installed and opened once, and the `oneclient` command from its [releases](https://github.com/Polyfrost/OneLauncher/releases/latest) in `~/.local/bin`.
 
 Having a problem? [Make an issue.](https://github.com/simply-sunny/oneclient-raycast/issues/new/choose)
