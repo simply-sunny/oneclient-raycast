@@ -8,7 +8,6 @@ import { byGameDir, Instance } from "./instances";
 export interface Log {
   path: string;
   name: string;
-  /** Everything that uses the game folder it is in. */
   instances: Instance[];
   modified: Date;
 }
@@ -44,7 +43,6 @@ async function endOf(path: string) {
   }
 }
 
-/** The last lines of the log, each identified by where it sits in the file. */
 export async function tail(path: string) {
   const { end, size } = await endOf(path);
   let position = size + 1;
@@ -62,7 +60,6 @@ export async function tail(path: string) {
     .reverse();
 }
 
-/** Every log and crash report, newest first. */
 export async function getLogs(instances: Instance[]) {
   const logs = await Promise.all(
     byGameDir(instances).flatMap(([game, sharing]) =>

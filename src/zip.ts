@@ -14,7 +14,6 @@ interface Entry {
 export interface Zip {
   names: string[];
   read: (name: string) => Promise<Buffer | undefined>;
-  /** Reads every file in it and throws if one is damaged. */
   verify: () => Promise<void>;
 }
 
@@ -32,7 +31,6 @@ async function entries(file: FileHandle) {
   const { size } = await file.stat();
   const length = Math.min(size, 22 + 0xffff);
   const end = await bytes(file, length, size - length);
-  // The list of files is written last, so an unfinished download does not have it.
   const at = end.lastIndexOf("PK\x05\x06", undefined, "latin1");
   if (at < 0 || at + 22 > length) throw new Error(DAMAGED);
   const [count, listSize, start] = [end.readUInt16LE(at + 10), end.readUInt32LE(at + 12), end.readUInt32LE(at + 16)];
@@ -62,13 +60,11 @@ async function content(file: FileHandle, entry: Entry) {
   const start = entry.offset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
   const data = await bytes(file, entry.packed, start);
   if (entry.method !== 0 && entry.method !== 8) throw new Error("The file is packed in a way that can't be read");
-  // The limit stops a small file from unpacking into something huge.
   const text = entry.method === 0 ? data : await inflate(data, { maxOutputLength: Math.max(entry.size, 1) });
   if (text.length !== entry.size || crc32(text) !== entry.crc) throw new Error(DAMAGED);
   return text;
 }
 
-/** Opens a zip or jar for the time `work` takes. Nothing is unpacked to disk or run. */
 export async function withZip<T>(path: string, work: (zip: Zip) => Promise<T>) {
   const file = await open(path);
   try {

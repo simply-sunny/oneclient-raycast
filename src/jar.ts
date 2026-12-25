@@ -1,10 +1,8 @@
 import { Zip, withZip } from "./zip";
 
-/** OneClient's numbers for loaders, in order. */
 export const LOADERS = ["Vanilla", "Forge", "NeoForge", "Quilt", "Fabric", "Ornithe"];
 const [, FORGE, NEOFORGE, QUILT, FABRIC, ORNITHE] = LOADERS.keys();
 
-/** OneClient's numbers for kinds of content, in order. */
 export const KINDS = ["mod", "resourcepack", "shader", "datapack", "world", "modpack"] as const;
 export type Kind = (typeof KINDS)[number];
 export const KIND_TITLES: Record<Kind, string> = {
@@ -18,22 +16,18 @@ export const KIND_TITLES: Record<Kind, string> = {
 
 export interface Needs {
   loaders: number[];
-  /** Version ranges, one of which has to fit. Forge writes them like Maven does. Empty when the file does not say. */
   minecraft: string[];
   maven?: boolean;
 }
 
 export interface Metadata {
-  /** More than one when the jar has several mods in it, or none for a pack. */
   ids: string[];
   name?: string;
   version?: string;
-  /** One for each loader the file was made for. */
   needs: Needs[];
 }
 
 export interface Contents extends Metadata {
-  /** Two when the file works as either, none when it is not Minecraft content. */
   kinds: Kind[];
   problem?: string;
 }
@@ -42,7 +36,6 @@ const text = (value: unknown) => (typeof value === "string" && !value.includes("
 const exactly = (version?: string) => (version && /^[\d.]+$/.test(version) ? [`[${version}]`] : []);
 const texts = (value: unknown) => [value].flat().filter((v) => typeof v === "string");
 
-/** Fabric allows line breaks inside strings, JSON.parse does not. */
 const parse = (json: Buffer) =>
   JSON.parse(
     json
@@ -140,7 +133,6 @@ async function readMods({ names, read }: Pick<Zip, "names" | "read">) {
   return { found, failed };
 }
 
-/** Works out what a file is from what is inside it. The file name does not count. */
 export async function classify(zip: Pick<Zip, "names" | "read">): Promise<Contents> {
   const none: Contents = { kinds: [], ids: [], needs: [] };
   const has = (pattern: RegExp) => zip.names.some((name) => pattern.test(name));

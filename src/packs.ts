@@ -27,7 +27,6 @@ async function modrinth<T>(path: string) {
   return response.json() as Promise<T>;
 }
 
-/** Downloads the newest release, or the newest version when it never had one. */
 export async function fetchPack(project: string) {
   const versions = await modrinth<Version[]>(`project/${encodeURIComponent(project)}/version?include_changelog=false`);
   const version = versions.find((v) => v.version_type === "release") ?? versions[0];
@@ -36,7 +35,6 @@ export async function fetchPack(project: string) {
   return { version, path: await download({ url: file.url, name: file.filename }) };
 }
 
-/** Reads a .mrpack. Files that are not from Modrinth only come with the whole pack. */
 export const readPack = (path: string) =>
   withZip(path, async (zip) => {
     const json = await zip.read("modrinth.index.json");
@@ -60,7 +58,6 @@ export const readPack = (path: string) =>
 
 export async function getPackMods(projects: string[]) {
   const found: PackMod[] = [];
-  // In parts, because the address would get too long for a big pack.
   for (let i = 0; i < projects.length; i += 100) {
     const ids = JSON.stringify(projects.slice(i, i + 100));
     found.push(...(await modrinth<PackMod[]>(`projects?ids=${encodeURIComponent(ids)}`)));

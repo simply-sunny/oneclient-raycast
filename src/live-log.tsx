@@ -13,7 +13,6 @@ export function LiveLog({ title, path }: { title: string; path: string }) {
   }, [path, revalidate]);
 
   return (
-    // A list, because selecting the last line is the only way to open already scrolled to the bottom.
     <List
       navigationTitle={title}
       isLoading={isLoading}

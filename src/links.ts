@@ -6,7 +6,6 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 export type Link =
-  /** Something on Modrinth or CurseForge, which OneClient downloads by itself. */
   { type: "page"; url: string; name: string; modpack: boolean } | { type: "file"; url: string; name: string };
 
 const CONTENT = /\.(jar|zip|mrpack)$/i;
@@ -28,7 +27,6 @@ export function parseLink(text = ""): Link | undefined {
     (host === "curseforge.com" &&
       pathname.match(/^\/minecraft\/(mc-mods|texture-packs|shaders|data-packs|modpacks)\/([^/]+)/));
   if (page) return { type: "page", url, name: page[2], modpack: page[1].startsWith("modpack") };
-  // Anyone can put a build on GitHub, so those have to be downloaded by hand.
   if (/(^|\.)github(usercontent)?\.com$/.test(host)) return undefined;
   if (CONTENT.test(pathname)) return { type: "file", url, name: basename(decode(pathname)) };
   return undefined;
@@ -38,15 +36,12 @@ const safe = (name: string) => basename(name).replace(/[\\/:*?"<>|]/g, "-");
 
 async function save(response: Response, path: string) {
   if (!response.ok || !response.body) throw new Error(`The site answered with ${response.status}`);
-  // Expired links often answer with a web page instead of the file.
   if (response.headers.get("content-type")?.startsWith("text/html")) throw new Error("The link is not a file");
   await pipeline(Readable.fromWeb(response.body), createWriteStream(path));
   return path;
 }
 
-/** Downloads the file, and returns the path. */
 export async function download({ url, name }: { url: string; name: string }) {
   const response = await fetch(url, { signal: AbortSignal.timeout(5 * 60_000) });
-  // Its own folder every time, so files with the same name don't replace each other.
   return save(response, join(await mkdtemp(join(tmpdir(), "oneclient-")), safe(name)));
 }

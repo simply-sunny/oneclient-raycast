@@ -1,4 +1,3 @@
-/** Runs the real CLI. Needs a disposable OneClient, see run.sh, and never touches the one that is installed. */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,19 +13,7 @@ import { getInstances, Instance } from "../src/instances";
 import { Kind } from "../src/jar";
 import { lastPlayer, launch, offerRestart, relaunch } from "../src/launch";
 import { getLogs } from "../src/logs";
-import {
-  addPackage,
-  conflicts,
-  Content,
-  getContent,
-  getLastInstall,
-  record,
-  remove,
-  replace,
-  turnOff,
-  turnOn,
-  undoInstall,
-} from "../src/packages";
+import { addPackage, conflicts, Content, getContent, remove, replace, turnOff, turnOn } from "../src/packages";
 import { fetchPack, getPackMods, readPack } from "../src/packs";
 import { databasePath, gameDir } from "../src/paths";
 import { searchProjects } from "../src/projects";
@@ -71,7 +58,6 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.deepEqual(await versionsOn("alpha"), ["1.0.0"]);
     await install(job(v2, one), await getContent([one]));
     assert.deepEqual(await versionsOn("alpha"), ["2.0.0"]);
-    // The old build is kept, outside of the folder the game reads.
     const old = (await named("alpha")).find((c) => c.version === "1.0.0")!;
     assert.ok(existsSync(old.path) && !old.enabled);
     if (existsSync(join(gameDir(one.folder_name, one.kind), "mods"))) assert.ok(activeFiles("alpha").length <= 1);
@@ -85,7 +71,6 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
       all,
     );
     assert.deepEqual(await versionsOn("alpha"), ["1.0.0"]);
-    // Installing a file that is there but off turns it on again.
     await install(job(await mod("alpha", "2.0.0"), one), await getContent([one]));
     assert.deepEqual(await versionsOn("alpha"), ["2.0.0"]);
   });
@@ -117,7 +102,6 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
 
   await t.test("warns about the wrong version and about mods that go missing", async () => {
     await install(job(await mod(["gamma", "delta"], "1.0.0"), one), await getContent([one]));
-    // Fabric mods have one id each, so a jar with several is written by hand here.
     const installed = await getContent([one]);
     const next = await mod("gamma", "2.0.0", "~1.20.1");
     assert.equal(conflicts(["gamma"], next.hash, one, installed).length, 1);
@@ -200,41 +184,10 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     for (const version of ["1.0.0", "2.0.0", "3.0.0"])
       await install(job(await mod("pi", version), two), await getContent([two]));
     const builds = (await named("pi", two)).map((c) => `${c.version} ${c.enabled ? "on" : "off"}`);
-    // The one with another mod in it is no older build of this one.
     assert.deepEqual(builds.sort(), ["0.1.0 off", "2.0.0 off", "3.0.0 on"]);
-    // Going back to it by installing its file loses neither.
     await install(job(await mod("pi", "2.0.0"), two), await getContent([two]));
     assert.deepEqual((await named("pi", two)).map((c) => c.version).sort(), ["0.1.0", "2.0.0", "3.0.0"]);
     assert.deepEqual(await versionsOn("pi", two), ["2.0.0"]);
-  });
-
-  await t.test("the last install can be undone", async () => {
-    const last = async () => getLastInstall(two, await getContent([two]));
-    await runInstall([job(await mod("sigma", "1.0.0"), two)], []);
-    await runInstall([job(await mod("sigma", "2.0.0"), two)], []);
-    raycast.answer = false;
-    assert.equal(await undoInstall(two, (await last())!), false);
-    raycast.answer = true;
-    assert.deepEqual(await versionsOn("sigma", two), ["2.0.0"]);
-    await undoInstall(two, (await last())!);
-    assert.match(raycast.asked.at(-1)!.message!, /Deletes .*2\.0\.0 from[\s\S]*Turns .*1\.0\.0 back on/);
-    assert.deepEqual(
-      (await named("sigma", two)).map((c) => [c.version, c.enabled]),
-      [["1.0.0", true]],
-    );
-    assert.equal(await last(), undefined);
-
-    // An install that changes nothing leaves nothing to undo, and a build that was off goes off again.
-    await record([two], "Nothing", async () => {});
-    assert.equal(await last(), undefined);
-    const [build] = await named("sigma", two);
-    await turnOff(build, [build.hash!]);
-    await runInstall([job(await mod("sigma", "1.0.0"), two)], []);
-    await undoInstall(two, (await last())!);
-    assert.deepEqual(
-      (await named("sigma", two)).map((c) => c.enabled),
-      [false],
-    );
   });
 
   await t.test("stopping asks first, then ends only that game", async () => {
@@ -242,7 +195,6 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
       const child = spawn("sleep", ["300"]);
       const started = execFileSync("ps", ["-o", "lstart=", "-p", String(child.pid)], { env: { LC_ALL: "C" } });
       const time = Date.parse(started.toString().trim()) / 1000;
-      // Two games can't have the same start.
       const now = new Date(Date.now() + instance.id).toISOString();
       const columns = `cluster_id, pid, pid_started_at, started_at, ram_allocated_mb`;
       execFileSync("sqlite3", [
@@ -276,7 +228,6 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
   });
 
   await t.test("a launch says what it does, and can be cancelled at any point", async () => {
-    // Stands in for the CLI, so no game starts. The launch takes a moment, then a process plays the game.
     const calls = join(process.env.HOME!, `${run} calls`);
     const pid = join(process.env.HOME!, `${run} pid`);
     const fake = join(process.env.HOME!, `${run} cli`);
@@ -287,7 +238,6 @@ echo "$*" >> "${calls}"
 case "$*" in
   "account list") printf 'Steve (default)  offline  00000000-0000-0000-0000-000000000001\\nAlex  offline  00000000-0000-0000-0000-000000000002\\n' ;;
   ps) ;;
-  *bisect*) exit 0 ;;
   *outdated*) sleep 1 ;;
   *launch*)
     sleep 1
@@ -329,7 +279,6 @@ esac
       const [game] = await getRunning();
       assert.equal(game.id, one.id);
 
-      // Restarting keeps the account it was played with, which is not always the default one.
       const toast = {} as Parameters<typeof offerRestart>[0];
       assert.equal(await offerRestart(toast, [two]), undefined);
       assert.equal(toast.primaryAction, undefined);
@@ -344,7 +293,6 @@ esac
       await relaunch(one);
       const [next] = await getRunning();
       assert.ok(next && next.pid !== game.pid);
-      // With OneClient open, the default account is switched around the launch instead.
       assert.match(called().trim(), /account \S+2$|account use \S+2\n.*launch --detach\naccount use \S+1$/);
       await kill(next);
     } finally {
@@ -378,13 +326,10 @@ esac
   await t.test("installing from Modrinth takes the place of a build from a file", async () => {
     const local = await mod("zoomify", "0.0.1-local");
     await install(job(local, two), await getContent([two]));
-    await record([two], "Zoomify", () => addPackage(two, "mr:zoomify"));
+    await addPackage(two, "mr:zoomify");
     const on = (await named("zoomify", two)).filter((c) => c.enabled);
     assert.equal(on.length, 1);
     assert.notEqual(on[0].hash, local.hash);
-    const last = await getLastInstall(two, await getContent([two]));
-    await undoInstall(two, last!);
-    assert.deepEqual(await versionsOn("zoomify", two), ["0.0.1-local"]);
   });
 
   await t.test("adds what fits from a modpack, and says what does not", async () => {

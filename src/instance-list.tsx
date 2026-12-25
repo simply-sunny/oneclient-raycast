@@ -9,12 +9,8 @@ import {
   LaunchType,
   showToast,
   Toast,
-  useNavigation,
 } from "@raycast/api";
 import { ReactNode, useRef, useState } from "react";
-import { findSearch } from "./bisect";
-import { FindBrokenMod } from "./find-broken-mod";
-import { FixCrash } from "./fix-crash";
 import { Install } from "./install-content";
 import { InstanceStats } from "./instance-stats";
 import { Instance, InstanceQuicklink, keywords, versionLabel } from "./instances";
@@ -31,26 +27,18 @@ import { MainActions, State, useInstances } from "./use-instances";
 type Command = "browse" | "launch" | "stop";
 
 export interface Start {
-  /** The instance a quicklink is for. */
   folder?: string;
-  /** Whether it just closed while loading. */
-  crashed?: boolean;
 }
 
 const COLORS: Partial<Record<State, Color>> = { Running: Color.Green, Unknown: Color.Orange };
 
-export function InstanceList({ command, folder, crashed }: { command: Command } & Start) {
+export function InstanceList({ command, folder }: { command: Command } & Start) {
   const [search, setSearch] = useState("");
   const started = useRef(false);
-  const { push } = useNavigation();
 
   const { data, error, isLoading, revalidate, begin, cancel, end } = useInstances(async (all) => {
     if (started.current) return;
     started.current = true;
-    if (command === "browse") {
-      const searching = await findSearch(all.filter((s) => !s.game && !s.stage).map((s) => s.instance));
-      if (searching) return push(<FindBrokenMod instance={searching} />);
-    }
     if (!folder) return;
     const start = all.find((s) => s.instance.folder_name === folder);
     if (!start) {
@@ -61,7 +49,6 @@ export function InstanceList({ command, folder, crashed }: { command: Command } 
     if (command === "launch") await begin(found);
     else if (command === "stop" && game) await end(found, game);
     else if (command === "stop") await showToast({ title: `${found.name} is not running` });
-    else if (crashed) push(<FixCrash instance={found} />);
     else setSearch(found.name);
   });
 
@@ -155,7 +142,6 @@ interface ActionsProps {
   command: Command;
   instance: Instance;
   running: boolean;
-  /** Whether there is something to launch or stop. */
   canAct: boolean;
   refresh: () => void;
   children: ReactNode;
@@ -215,7 +201,6 @@ function InstanceActions({ command, instance, running, canAct, refresh, children
           shortcut={shortcut("s", "shift")}
           target={<ScreenshotGrid instance={instance.folder_name} />}
         />
-        <Action.Push title="Fix a Crash" icon={Icon.Bug} target={<FixCrash instance={instance} />} />
       </ActionPanel.Section>
       <ActionPanel.Section>
         <Action.Open title="Open Folder" icon={Icon.Folder} shortcut={Keyboard.Shortcut.Common.Open} target={folder} />

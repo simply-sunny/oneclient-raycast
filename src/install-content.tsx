@@ -28,7 +28,7 @@ import { download, Link, parseLink } from "./links";
 import { ContentList, KIND_ICONS } from "./manage-content";
 import { OneClientError } from "./oneclient";
 import { PackSource, PackView } from "./pack-view";
-import { addPackage, Content, getContent, record, remove } from "./packages";
+import { addPackage, Content, getContent, remove } from "./packages";
 import { fitsProject, Project, projectUrl, Provider, PROVIDERS, searchProjects } from "./projects";
 import { shortcut } from "./shortcuts";
 import { withToast } from "./toast";
@@ -75,7 +75,6 @@ function ChooseFiles(scope: Scope) {
   );
 }
 
-/** Installs something OneClient downloads by itself, and says where it went. */
 const useAdd =
   (name: string, onDone?: () => void) => (where: string, work: () => Promise<unknown>, instance?: Instance) =>
     withToast(`Installing ${name}`, `Installed ${name}`, `Could not install ${name}`, async (toast) => {
@@ -86,19 +85,17 @@ const useAdd =
 
 interface InstallInProps {
   instances: Instance[];
-  name: string;
   source: string;
   add: ReturnType<typeof useAdd>;
 }
 
-/** With more than one instance to choose from, Enter asks which. */
-function InstallIn({ instances, name, source, add }: InstallInProps) {
+function InstallIn({ instances, source, add }: InstallInProps) {
   const action = (i: Instance, title: string) => (
     <Action
       key={i.id}
       title={title}
       icon={Icon.Download}
-      onAction={() => add(i.name, () => record([i], name, () => addPackage(i, source)), i)}
+      onAction={() => add(i.name, () => addPackage(i, source), i)}
     />
   );
   if (instances.length < 2) return instances.map((i) => action(i, `Install in ${i.name}`));
@@ -115,7 +112,6 @@ const OpenPack = ({ source, scope }: { source: PackSource; scope: Scope }) => (
   <Action.Push title="Open Modpack" icon={Icon.Layers} target={<PackView source={source} {...scope} />} />
 );
 
-/** One tag, because one for each instance fills the row. */
 function installedTag(names: string[]) {
   if (!names.length) return [];
   const value = names.length > 1 ? `${names.length} instances` : names[0];
@@ -133,10 +129,8 @@ function ProjectItem({ project, instances, installed, scope }: ProjectProps) {
   const { id, name, provider, content_type, icon_url, author, summary, downloads } = project;
   const add = useAdd(name, scope.onDone);
   const url = projectUrl(project);
-  // By id, because several projects on CurseForge can have the same slug.
   const source = `${provider === "CurseForge" ? "cf" : "mr"}:${id}`;
   const fitting = scope.instance ? [scope.instance] : instances.filter((i) => fitsProject(project, i));
-  // OneClient would keep both builds on, so where it is on already there is nothing to install.
   const has = (i: Instance) => installed.some((c) => c.project === id && c.enabled && c.instance.id === i.id);
   const modpack = content_type === "modpack";
   return (
@@ -166,7 +160,7 @@ function ProjectItem({ project, instances, installed, scope }: ProjectProps) {
               }
             />
           ) : (
-            <InstallIn instances={fitting.filter((i) => !has(i))} name={name} source={source} add={add} />
+            <InstallIn instances={fitting.filter((i) => !has(i))} source={source} add={add} />
           )}
           <Action.OpenInBrowser url={url} />
         </ActionPanel>
@@ -175,7 +169,6 @@ function ProjectItem({ project, instances, installed, scope }: ProjectProps) {
   );
 }
 
-/** A copied or typed link, which can be a page or a file. */
 function LinkItem({ link, instances, scope }: { link: Link; instances: Instance[]; scope: Scope }) {
   const { push } = useNavigation();
   const { url, name } = link;
@@ -224,7 +217,7 @@ function LinkItem({ link, instances, scope }: { link: Link; instances: Instance[
             />
           )}
           {link.type === "page" && !link.modpack && (
-            <InstallIn instances={scope.instance ? [scope.instance] : instances} name={name} source={url} add={add} />
+            <InstallIn instances={scope.instance ? [scope.instance] : instances} source={url} add={add} />
           )}
           <Action.OpenInBrowser url={url} />
         </ActionPanel>
@@ -247,7 +240,6 @@ function useSearch(provider: Provider, query: string, instance?: Instance) {
   return { ...search, title: PROVIDERS[provider] };
 }
 
-/** Only what can take the place of `replaces`, with other builds of it first. */
 function candidates(all: Download[], replaces?: Content) {
   const same = (d: Download) => !!replaces?.ids.some((id) => d.contents.ids.includes(id));
   return all
@@ -255,7 +247,6 @@ function candidates(all: Download[], replaces?: Content) {
     .sort((a, b) => Number(same(b)) - Number(same(a)));
 }
 
-/** Recent downloads and links, for one instance or for whichever each file was made for. */
 export function Install({ instance, replaces }: { instance?: Instance; replaces?: Content }) {
   const { data, error, isLoading, revalidate } = usePromise(getData, [], { onError: () => {} });
   const install = useInstall();
@@ -264,14 +255,12 @@ export function Install({ instance, replaces }: { instance?: Instance; replaces?
   const scope: Scope = { instance, replaces, onDone: revalidate };
   const link = typed ?? data?.copied;
 
-  // Waits for a pause in the typing. A replacement has to be a file, because OneClient would keep both on.
   const [query, setQuery] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setQuery(typed || replaces ? "" : search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
   const searches = [useSearch("modrinth", query, instance), useSearch("curseforge", query, instance)];
-  // With an instance, the search already left out what does not fit it.
   const usable = (p: Project) =>
     !!instance || p.content_type === "modpack" || data!.instances.some((i) => fitsProject(p, i));
   const words = search.trim().toLowerCase();
@@ -307,12 +296,10 @@ export function Install({ instance, replaces }: { instance?: Instance; replaces?
   const item = (d: Download) => {
     const { kinds, version } = d.contents;
     const [kind] = kinds;
-    // Data packs need a world, modpacks can become an instance, and some files are two things at once.
     const simple = kinds.length === 1 && kind !== "datapack" && kind !== "modpack";
     const goal = simple ? (instance ?? bestInstance(d, data!.instances)) : undefined;
     const on = [...new Set(data!.installed.filter((c) => c.hash === d.hash && c.enabled).map((c) => c.instance.name))];
     const done = !replaces && data!.installed.some((c) => c.hash === d.hash && c.enabled && c.instance.id === goal?.id);
-    // Every build of it, because an old one that is off is still clutter.
     const holding = [...new Set(data!.installed.map((c) => c.instance))]
       .filter((i) => !replaces && (!instance || i.id === instance.id))
       .map((i) => ({

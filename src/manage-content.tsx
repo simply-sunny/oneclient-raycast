@@ -60,7 +60,6 @@ const iconOf = ({ icon, kind }: Content): Image.ImageLike =>
 
 interface Props {
   instance?: Instance;
-  /** Turns the list into a choice between what is installed. */
   pick?: { kinds: Kind[]; title: string; onPick: (content: Content) => Promise<void> };
 }
 
@@ -69,7 +68,6 @@ export function ContentList({ instance, pick }: Props) {
   const [filter, setFilter] = useState(instance ? "all" : "");
   const changing = useRef(false);
 
-  // Kinds and instances share the dropdown, so its values say which of the two they are.
   const shown = data?.content.filter(
     (c) =>
       (filter === "all" || filter === `kind ${c.kind}` || filter === `in ${c.instance.folder_name}`) &&
@@ -261,7 +259,6 @@ export function ContentList({ instance, pick }: Props) {
       searchBarAccessory={
         data && (
           <List.Dropdown
-            // The first one is where it opens the first time, which is the instance played last.
             id={instance ? undefined : "instance"}
             storeValue={!instance}
             tooltip={instance ? "Type" : "Instance"}

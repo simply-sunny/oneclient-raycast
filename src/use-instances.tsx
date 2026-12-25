@@ -11,7 +11,6 @@ export type State =
   "Running" | "Stopped" | "Starting" | "Cancelling" | "Stopping" | "Downloading" | "Repairing" | "Unknown";
 
 async function getStatus() {
-  // Instances still show when the running games can't be read.
   const [instances, games, stages] = await Promise.all([
     getInstances(),
     getRunning().catch(() => undefined),
@@ -34,12 +33,10 @@ function stateOf({ instance, game, stage, known }: Status): State {
   return ({ 1: "Downloading", 2: "Repairing" } as const)[instance.stage] ?? "Stopped";
 }
 
-/** Every instance with what it is doing, and what starts and stops them. */
 export function useInstances(onData?: (all: Status[]) => void) {
   const [busy, setBusy] = useState<Record<number, State | undefined>>({});
   const [status, setStatus] = useState<Record<number, string>>({});
   const launches = useRef(new Map<number, AbortController>());
-  // State only changes with the next render, which is too late for a key that is pressed twice.
   const working = useRef(new Set<number>());
 
   const run = async (instance: Instance, state: State, work: () => Promise<void>) => {
@@ -90,7 +87,6 @@ export function useInstances(onData?: (all: Status[]) => void) {
       state,
       busy: !!own,
       label: state === "Unknown" ? "May be running" : step || state,
-      /** Whether there is something to launch or stop. */
       canAct: state === "Stopped" || state === "Starting" || (state === "Running" && !!game),
     };
   });
@@ -103,7 +99,6 @@ interface MainActionsProps extends Pick<Instances, "begin" | "cancel" | "end"> {
   status: NonNullable<Instances["data"]>[number];
 }
 
-/** Launch, cancel or stop, whichever fits right now. */
 export function MainActions({ status: { instance, game, state }, begin, cancel, end }: MainActionsProps) {
   return (
     <>

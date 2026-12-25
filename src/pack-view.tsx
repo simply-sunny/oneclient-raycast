@@ -9,11 +9,10 @@ import { KIND_TITLES, LOADERS } from "./jar";
 import { offerRestart } from "./launch";
 import { KIND_ICONS } from "./manage-content";
 import { errorDetails } from "./oneclient";
-import { addPackage, getContent, record } from "./packages";
+import { addPackage, getContent } from "./packages";
 import { fetchPack, getPackMods, PackMod, readPack } from "./packs";
 import { withToast } from "./toast";
 
-/** A file, or a project on Modrinth. */
 export type PackSource = { path: string } | { project: string };
 
 interface Props {
@@ -29,7 +28,6 @@ async function getData(source: PackSource) {
   return { path, version, pack, mods, instances };
 }
 
-/** What is in a modpack, to install as a whole or in part. */
 export function PackView({ source, instance, onDone }: Props) {
   const { data, error, isLoading, revalidate } = usePromise(getData, [source], { onError: () => {} });
   const [removed, setRemoved] = useState<string[]>([]);
@@ -63,7 +61,7 @@ export function PackView({ source, instance, onDone }: Props) {
     const has = new Set((await getContent([to])).filter((c) => c.enabled).map((c) => c.project));
     const missing = chosen.filter((m) => !has.has(m.id));
     if (!missing.length) return `${to.name} has them already`;
-    const failed = await record([to], pack.name, () => addPackage(to, ...missing.map((m) => `mr:${m.id}`)));
+    const failed = await addPackage(to, ...missing.map((m) => `mr:${m.id}`));
     const names = missing.filter((m) => failed.includes(`mr:${m.id}`)).map((m) => m.title);
     return names.length ? `${to.name}, without ${names.join(", ")}` : to.name;
   };

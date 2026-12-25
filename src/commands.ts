@@ -3,7 +3,6 @@ import { cliPath, runCli } from "./cli";
 import { mapSome, remember } from "./downloads";
 
 export interface Field {
-  /** The flag to pass it with, such as "--name". Values without one go last, in order. */
   flag?: string;
   name: string;
   type: "checkbox" | "text" | "file" | "choice";
@@ -15,28 +14,23 @@ export interface Field {
 }
 
 export interface Command {
-  /** Without the instance, so "cluster 3 rename" is ["cluster", "rename"]. */
   path: string[];
   about: string;
   fields: Field[];
-  /** Whether OneClient itself asks before it does this. */
   asks: boolean;
 }
 
-/** OneClient calls instances clusters. Its commands in backticks stay as they are. */
 export const friendly = (text: string) =>
   text
     .replace(/`[^`]*`|\bcluster(?!s?-)/gi, (m) => (m[0] === "`" ? m : m[0] === "C" ? "Instance" : "instance"))
     .replace(/\ba instance/g, "an instance")
     .replace(/\bA instance/g, "An instance");
 
-/** Things with their own screen, or that only make sense in a terminal. */
 const HIDDEN = [/^(setup|ps|help)$/, /^clusters? (launch|stop|bisect)$/, /^cluster log (show|follow|upload)$/];
 const RISKY = /^(rm|remove|reset|clean|restore|discard-old|stop|unlink|unset|quit|disable|decline|publish|accept)$/;
 
 export const isRisky = ({ path, asks }: Command) => asks || RISKY.test(path[path.length - 1]);
 
-/** The part of the help under a heading such as "Options:", without the heading. */
 function section(help: string, heading: string) {
   const lines = help.split("\n");
   const start = lines.indexOf(`${heading}:`);
@@ -45,7 +39,6 @@ function section(help: string, heading: string) {
   return lines.slice(start + 1, end < 0 ? undefined : end);
 }
 
-/** Each entry with the lines that continue it, which are indented further. */
 function entries(lines: string[]) {
   const found: string[][] = [];
   for (const line of lines) {
@@ -78,9 +71,7 @@ function readField([head, ...rest]: string[], usage: string): Field | undefined 
     flag,
     name: flag?.slice(2) ?? name.toLowerCase(),
     type: !value ? "checkbox" : choices.length ? "choice" : isFile ? "file" : "text",
-    // An option the command can't do without is in the usage line outside of [OPTIONS].
     required: flag ? new RegExp(`${flag} <`).test(usage) : names.startsWith("<"),
-    // A search is one text, even though it is made of words.
     multiple:
       !!value && name !== "QUERY" && (!!value[2] || /repeat for several/.test(text) || (!!flag && /S$/.test(name))),
     help,
@@ -89,7 +80,6 @@ function readField([head, ...rest]: string[], usage: string): Field | undefined 
   };
 }
 
-/** Reads the help of a command that does something, or the names of the commands under it. */
 export function parseHelp(path: string[], help: string): { command: Command } | { children: string[] } {
   const under = entries(section(help, "Commands")).map(([head]) => head.split(/\s+/)[0]);
   if (under.length) return { children: under.filter((name) => name !== "help") };
@@ -111,7 +101,6 @@ export function parseHelp(path: string[], help: string): { command: Command } | 
   };
 }
 
-/** "cluster" takes the instance before the rest. Any id works for reading help. */
 const withInstance = ([first, ...rest]: string[], id: number | string) =>
   first === "cluster" && rest.length ? [first, String(id), ...rest] : [first, ...rest].filter(Boolean);
 
@@ -123,7 +112,6 @@ async function read(path: string[]): Promise<Command[]> {
   return (await mapSome(parsed.children, (name) => read([...path, name]))).flat();
 }
 
-/** Every command the installed CLI has, so a newer one brings its new commands with it. */
 export async function getCommands() {
   const path = cliPath();
   const { mtimeMs, size } = await stat(path);
@@ -146,7 +134,6 @@ export function buildArgs(command: Command, id: number | undefined, values: Reco
         : [String(value ?? "")];
     const filled = lines.map((line) => line.trim()).filter(Boolean);
     if (field.required && !filled.length) throw new Error(`Fill in ${field.name.replace(/[-_]/g, " ")}`);
-    // Joined with "=", so a value that starts with a dash is not taken for another option.
     if (field.flag) flags.push(...filled.map((v) => `${field.flag}=${v}`));
     else rest.push(...filled);
   }

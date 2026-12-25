@@ -2,7 +2,6 @@ import { open, showToast, Toast } from "@raycast/api";
 import { showFailureToast } from "@raycast/utils";
 import { CLI_DOWNLOAD, isUnusable } from "./cli";
 
-/** Runs `work` behind a toast. Text it returns becomes the toast's message, false means it was cancelled. */
 export async function withToast(
   doing: string,
   done: string,

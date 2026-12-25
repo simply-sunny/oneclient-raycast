@@ -118,7 +118,6 @@ test("stats count like OneClient does", () => {
       [0, 0],
     ],
   );
-  // A shorter range cuts a session that began before it, and leaves the totals alone.
   const short = countStats(sessions, 3, new Date(2026, 5, 6, 12));
   assert.deepEqual([short.total, short.sessions, short.longest, short.bestStreak], [12600, 1, 5400, 3]);
   assert.deepEqual([59, 960, 47400, 194400].map(duration), ["0m", "16m", "13h 10m", "2d 6h"]);

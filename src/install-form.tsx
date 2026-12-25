@@ -10,7 +10,7 @@ import { safeMarkdown } from "./markdown";
 import { errorDetails } from "./oneclient";
 import { useInstall } from "./install-warning";
 import { offerRestart, relaunch } from "./launch";
-import { Content, getContent, getWorlds, record } from "./packages";
+import { Content, getContent, getWorlds } from "./packages";
 import { withToast } from "./toast";
 
 const NEW = "new";
@@ -37,9 +37,7 @@ export function Results({ results }: { results: Result[] }) {
 
 let installing = false;
 
-/** Asks if needed, then installs behind a toast. Returns nothing when it was cancelled. */
 export async function runInstall(jobs: Job[]): Promise<Result[] | undefined> {
-  // A second install would check against content the first one is still changing.
   if (installing) {
     await showToast({ style: Toast.Style.Failure, title: "Another install is still running" });
     return undefined;
@@ -52,7 +50,7 @@ export async function runInstall(jobs: Job[]): Promise<Result[] | undefined> {
       const targets = [...new Map(jobs.flatMap((j) => (j.instance ? [[j.instance.id, j.instance]] : []))).values()];
       const installed = targets.length ? await getContent(targets) : [];
       if (!(await confirmInstall(jobs, installed))) return false;
-      results = await record(targets, what, () => installAll(jobs, installed));
+      results = await installAll(jobs, installed);
       const failed = results.filter((r) => r.error);
       if (failed.length === 1 && jobs.length === 1) throw new Error(failed[0].error);
       if (failed.length) throw new Error(`${failed.length} of ${jobs.length} failed`);
@@ -64,13 +62,11 @@ export async function runInstall(jobs: Job[]): Promise<Result[] | undefined> {
   return results.length ? results : undefined;
 }
 
-/** The first instance the file says it works on. Instances come last played first. */
 export const bestInstance = ({ contents }: Download, instances: Instance[]) =>
   instances.find((instance) => fit(contents, instance) === "yes");
 
 interface Props {
   paths: string[];
-  /** The instance to start with, instead of the one each file was made for. */
   instance?: Instance;
   replaces?: Content;
   onDone?: () => void;
@@ -92,7 +88,6 @@ async function getData(paths: string[]) {
   return { instances, files, worlds: worlds.filter((c) => c.kind === "world") };
 }
 
-/** Says which file goes into which instance, and installs them all. */
 export function InstallForm({ paths, instance, replaces, onDone }: Props) {
   const { data, error, isLoading } = usePromise(getData, [paths], { onError: () => {} });
   const { pop, push } = useNavigation();
@@ -229,7 +224,6 @@ export function InstallForm({ paths, instance, replaces, onDone }: Props) {
   );
 }
 
-/** Two files with the same mod can't both be on in one instance, and which one should win is not ours to guess. */
 export function findClash(jobs: Job[]) {
   for (const [i, a] of jobs.entries()) {
     for (const b of jobs.slice(i + 1)) {

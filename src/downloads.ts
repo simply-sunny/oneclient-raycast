@@ -9,7 +9,6 @@ import { Contents, readContents } from "./jar";
 
 export interface Download {
   path: string;
-  /** sha1, which is also how OneClient tells files apart. */
   hash: string;
   created: Date;
   contents: Contents;
@@ -23,7 +22,6 @@ export async function sha1(path: string) {
   return hash.digest("hex");
 }
 
-/** Runs `work` on everything, a few at a time, because opening hundreds of files at once can fail. */
 export async function mapSome<T, R>(items: T[], work: (item: T) => Promise<R>) {
   const results: R[] = [];
   let next = 0;
@@ -37,7 +35,6 @@ export async function mapSome<T, R>(items: T[], work: (item: T) => Promise<R>) {
   return results;
 }
 
-/** Remembers what `read` found for as long as `key` stays the same. */
 export async function remember<T>(key: string, read: () => Promise<T>): Promise<T> {
   const known = cache.get(key);
   if (known) return JSON.parse(known);
@@ -54,7 +51,6 @@ export async function readDownload(path: string): Promise<Download> {
 
 export const downloadsFolder = () => getPreferenceValues<Preferences>().downloads || join(homedir(), "Downloads");
 
-/** The newest files in the downloads folder that can be installed. */
 export async function getDownloads() {
   const folder = downloadsFolder();
   const names = (await readdir(folder)).filter((name) => /\.(jar|zip|mrpack)$/i.test(name));
@@ -67,16 +63,13 @@ export async function getDownloads() {
     .flat()
     .sort((a, b) => b.created - a.created)
     .slice(0, 50);
-  // An unfinished or damaged file can't be read, and is left out like one that is no Minecraft content.
   const read = await mapSome(newest, ({ path }) => readDownload(path).catch(() => undefined));
   const usable = read.filter((d) => !!d).filter((d) => d.contents.kinds.length);
-  // Downloading a file twice leaves a "name (1)" copy.
   return usable.filter((d, i) => usable.findIndex((other) => other.hash === d.hash) === i);
 }
 
 export const title = ({ contents, path }: Download) => contents.name ?? basename(path);
 
-/** The files of the same release, which has one for each Minecraft version. */
 export function sameRelease(download: Download, downloads: Download[]) {
   const release = ({ contents: { ids, version } }: Download) =>
     ids.length && version ? `${ids[0]} ${version.split("+")[0]}` : undefined;

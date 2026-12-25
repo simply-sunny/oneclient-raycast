@@ -3,7 +3,6 @@ import { Instance } from "./instances";
 
 interface Props {
   instances: Instance[];
-  /** The one to start on. Without it, the last choice is remembered. */
   start?: string;
   onChange: (folder: string) => void;
 }

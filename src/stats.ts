@@ -7,13 +7,11 @@ export interface Session {
 }
 
 export interface Stats {
-  /** Of all time, like the streaks. The rest is about the last days only. */
   total: number;
   streak: number;
   bestStreak: number;
   sessions: number;
   longest: number;
-  /** Each of the last days, oldest first. */
   daily: { date: Date; seconds: number; sessions: number }[];
 }
 
@@ -22,7 +20,6 @@ const startOfDay = (time: Date | number, add = 0) => {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate() + add);
 };
 
-/** Counts like OneClient's `analytics.rs`, so both show the same numbers. Times are in seconds. */
 export function countStats(sessions: Session[], days: number, now = new Date()): Stats {
   const first = startOfDay(now, 1 - days).getTime();
   const perDay = new Map<number, { seconds: number; sessions: number }>();
@@ -33,12 +30,10 @@ export function countStats(sessions: Session[], days: number, now = new Date()):
     const start = Date.parse(started_at);
     const end = Date.parse(ended_at ?? "");
     if (!(end >= start)) continue;
-    // A launch that closed at once still counts for the streak.
     played.add(startOfDay(start).getTime());
     const length = Math.floor((end - start) / 1000);
     if (!length) continue;
     total += length;
-    // Only the part inside the range, so no session is longer than the playtime next to it.
     const inside = Math.floor((end - Math.max(start, first)) / 1000);
     if (inside > 0) lengths.push(inside);
     for (let from = start; from < end;) {
@@ -77,7 +72,6 @@ export function countStats(sessions: Session[], days: number, now = new Date()):
 export const getSessions = ({ id }: { id: number }) =>
   executeSQL<Session>(databasePath(), `SELECT started_at, ended_at FROM game_sessions WHERE cluster_id = ${id}`);
 
-/** As OneClient writes it, such as 2d 6h, 13h 10m or 16m. */
 export function duration(seconds: number) {
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
@@ -90,14 +84,11 @@ export const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g
 interface Dashboard {
   name: string;
   stats: Stats;
-  /** Index in `stats.daily`. */
   selected: number;
-  /** What the instance has in it, such as "72 mods". */
   counts: string[];
   dark: boolean;
 }
 
-/** The whole stats screen as one picture, because Raycast has no charts or cards of its own. */
 export function drawDashboard({ name, stats, selected, counts, dark }: Dashboard) {
   const [ink, muted, card, line, bright] = dark
     ? ["#E8E9FF", "#8B8D98", "#FFFFFF0D", "#FFFFFF1F", "#7D92FF"]
@@ -132,7 +123,6 @@ export function drawDashboard({ name, stats, selected, counts, dark }: Dashboard
   const most = Math.max(...daily.map((d) => d.seconds));
   const step = 668 / range;
   const width = step - Math.min(6, step * 0.2);
-  // As many labels as fit, counted back from today. The picked day always has one, so its neighbours give way.
   const every = Math.ceil(48 / step);
   const bars = daily.map(({ date, seconds }, i) => {
     const x = 14 + i * step;

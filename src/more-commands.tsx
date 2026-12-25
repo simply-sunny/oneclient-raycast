@@ -38,7 +38,6 @@ function Output({ title, args }: { title: string; args: string[] }) {
     (async () => {
       const toast = await showToast({ style: Toast.Style.Animated, title });
       try {
-        // Signing in shows a code that is needed before the command ends.
         const output = await runCli(args, 30 * 60_000, (part) => setText((all) => all + part));
         setText(output);
         setState("done");
@@ -58,7 +57,6 @@ function Output({ title, args }: { title: string; args: string[] }) {
     <Detail
       navigationTitle={title}
       isLoading={state === "running"}
-      // Four spaces make it plain text, which nothing in the output can end early.
       markdown={`# ${title}\n\n${body
         .split("\n")
         .map((line) => `    ${line}`)
@@ -163,7 +161,6 @@ function CommandItem({ command, instance }: { command: Command; instance?: Insta
   );
 }
 
-/** Everything else the CLI can do, read from its own help. */
 export function MoreCommands({ instance }: { instance?: Instance }) {
   const { data, error, isLoading, revalidate } = usePromise(getCommands, [], { onError: () => {} });
   const list = (own: boolean) =>

@@ -13,11 +13,8 @@ import { withZip } from "./zip";
 export interface Job {
   download: Download;
   kind: Kind;
-  /** None for a modpack that becomes a new instance. */
   instance?: Instance;
-  /** The folder of the world a data pack goes into. */
   world?: string;
-  /** What to turn off for it, besides other builds of the same mod. */
   replaces?: Content[];
 }
 
@@ -34,7 +31,6 @@ function replaced({ download, instance, replaces = [] }: Job, installed: Content
   );
 }
 
-/** The builds from before the one that is replaced now, which stays as the one to go back to. */
 function olderBuilds({ download, instance }: Job, old: Content[], installed: Content[]) {
   const { ids } = download.contents;
   if (!old.some((c) => c.ids.some((id) => ids.includes(id)))) return [];
@@ -49,7 +45,6 @@ function olderBuilds({ download, instance }: Job, old: Content[], installed: Con
   );
 }
 
-/** The data packs in the world that this one takes the place of. */
 const overwritten = ({ download, instance, world, replaces = [] }: Job, installed: Content[]) =>
   installed.filter(
     (c) =>
@@ -60,7 +55,6 @@ const overwritten = ({ download, instance, world, replaces = [] }: Job, installe
       (c.file === basename(download.path) || replaces.some((r) => r.path === c.path)),
   );
 
-/** What to know before installing: files made for something else, and mods that would go off without a replacement. */
 export function warnings(jobs: Job[], installed: Content[]) {
   return jobs.flatMap((job) => {
     const { download, instance, kind, world } = job;
@@ -91,7 +85,6 @@ export async function confirmInstall(jobs: Job[], installed: Content[]) {
   });
 }
 
-/** OneClient would copy over a data pack with the same file name, so the old one goes to the Trash first. */
 async function addDataPack({ download, instance, world }: Job, old: Content[]) {
   const add = (path: string) => cluster(instance!, "world", "datapack", "add", "--", world!, path);
   const backup = await mkdtemp(join(tmpdir(), "oneclient-"));
@@ -119,7 +112,6 @@ async function addDataPack({ download, instance, world }: Job, old: Content[]) {
 export async function install(job: Job, installed: Content[]) {
   const { download, kind, instance, world } = job;
   const { path, hash } = download;
-  // OneClient does not check this and would turn a broken file on.
   await withZip(path, (zip) => zip.verify());
   if ((await sha1(path)) !== hash) throw new Error("The file changed since it was checked. Refresh and try again");
   if (kind === "modpack") {
@@ -132,16 +124,13 @@ export async function install(job: Job, installed: Content[]) {
     const old = replaced(job, installed);
     await replace(instance, hashes(old), hash, async () => {
       await cluster(instance, "package", "import", "--kind", kind, path);
-      // Importing a build that was turned off earlier leaves it off.
       await cluster(instance, "package", "enable", hash);
     });
     const older = olderBuilds(job, old, installed);
-    // OneClient refuses when instances share a game folder. The install worked, so they just stay.
     if (older.length) await cluster(instance, "package", "rm", ...hashes(older)).catch(() => {});
   }
 }
 
-/** Installs one after the other. One that fails does not stop the rest. */
 export async function installAll(jobs: Job[], installed: Content[], onStart?: (job: Job, i: number) => void) {
   const results: Result[] = [];
   for (const [i, job] of jobs.entries()) {

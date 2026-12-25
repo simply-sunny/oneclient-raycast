@@ -2,7 +2,6 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** Stands in for Raycast, which only runs inside its app. Tests set the answers and read what was asked. */
 export const raycast = {
   preferences: { confirmStop: true, updateMods: false } as Record<string, unknown>,
   answer: true,

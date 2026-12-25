@@ -7,7 +7,6 @@ import { escape } from "./stats";
 
 const ACCEPTED = "accepted local mods";
 
-/** The warning as a picture, because Raycast cannot center text. */
 function drawWarning(name: string, dark: boolean) {
   const [ink, muted, mark] = dark ? ["#FFFFFF", "#D2D2D5", "#393939"] : ["#15171C", "#60646C", "#FFFFFF"];
   const yellow = "#FFB340";
@@ -56,7 +55,6 @@ function Warning({ name, onAccept }: { name: string; onAccept: () => void }) {
   );
 }
 
-/** Installs files, after a warning the first time one of them is a mod. */
 export function useInstall() {
   const { push } = useNavigation();
   return async (jobs: Job[]) => {

@@ -8,18 +8,15 @@ import { requireOneClient } from "./oneclient";
 import { databasePath } from "./paths";
 
 export interface Game {
-  /** The instance's. */
   id: number;
   name: string;
   pid: number;
   pid_started_at: number;
-  /** Whether it runs could not be checked. */
   unknown?: boolean;
 }
 
 const run = promisify(execFile);
 
-/** When the process started, in Unix seconds, or undefined if there is no such process. */
 async function startTime(pid: number) {
   if (process.platform === "win32") {
     const script = `$p = Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue
@@ -36,7 +33,6 @@ async function startTime(pid: number) {
   }
 }
 
-/** A process id gets reused after a game exits, so the start time has to match too. */
 async function isRunning({ pid, pid_started_at }: Game) {
   const time = await startTime(pid);
   return time !== undefined && Math.abs(time - pid_started_at) <= 1;
@@ -68,7 +64,6 @@ const STAGES: Record<string, string> = {
   Launching: "Opening Minecraft",
 };
 
-/** The launches OneClient is working on, by instance. Empty when it can't say. */
 export async function getStages() {
   const lines = (await oneclient("ps").catch(() => "")).split("\n");
   const found = lines.map((line) => line.match(/^(\d+)\s.*\s{2,}(Checking|Waiting|Downloading|Launching)\b/));
@@ -84,7 +79,6 @@ async function confirmStop({ name }: Game) {
     primaryAction: { title: "Stop Instance", style: Alert.ActionStyle.Destructive },
     rememberUserChoice: true,
   });
-  // Raycast also remembers Cancel. It then answers at once, which would look like Stop does nothing.
   if (!confirmed && Date.now() - asked < 100) {
     await showToast({
       style: Toast.Style.Failure,
@@ -105,7 +99,6 @@ async function exits(game: Game) {
 }
 
 async function stopWithoutCli(game: Game) {
-  // Checked again because the list may have been open for a while.
   if (!(await isRunning(game))) return;
   process.kill(game.pid, "SIGTERM");
   if (await exits(game)) return;
@@ -113,7 +106,6 @@ async function stopWithoutCli(game: Game) {
   if (!(await exits(game))) throw new Error("It is still running");
 }
 
-/** Stops the game without asking. */
 export async function kill(game: Game) {
   if (!(await isRunning(game))) return;
   await cluster(game, "stop").catch((error) => {

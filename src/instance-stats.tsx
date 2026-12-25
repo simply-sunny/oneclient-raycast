@@ -42,7 +42,6 @@ export function InstanceStats({ instance: first }: { instance: Instance }) {
       selected: days - 1 - ago,
       dark: environment.appearance === "dark",
     });
-  // From the state itself, because a held key repeats faster than this draws.
   const move = (by: number) => setAgo((now) => Math.max(0, Math.min(days - 1, now + by)));
   const zoom = (next: number) => {
     if (!RANGES[next]) return;

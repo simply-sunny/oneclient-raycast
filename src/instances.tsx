@@ -8,7 +8,6 @@ import { artPath, databasePath, gameDir } from "./paths";
 export interface Instance {
   id: number;
   name: string;
-  /** Unlike the name, no two instances have the same one. */
   folder_name: string;
   kind: number;
   stage: number;
@@ -16,7 +15,6 @@ export interface Instance {
   mc_loader: number;
   mc_loader_version: string | null;
   last_played: string | null;
-  /** In seconds. */
   overall_played: number | null;
   cover_path: string | null;
   art?: string;
@@ -32,18 +30,15 @@ export async function getInstances(): Promise<Instance[]> {
   return instances.map((i) => ({ ...i, art: artPath(i.folder_name, i.mc_version, i.cover_path) }));
 }
 
-/** The version and loader, without what the name already says. */
 export function versionLabel({ name, mc_version, mc_loader }: Pick<Instance, "name" | "mc_version" | "mc_loader">) {
   const said = name.toLowerCase().split(" ");
   return [mc_version, LOADERS[mc_loader]].filter((part) => part && !said.includes(part.toLowerCase())).join(" ");
 }
 
-/** What a search for an instance should find it by. */
 export function keywords({ name, mc_version, mc_loader }: Instance) {
   return [name, mc_version, LOADERS[mc_loader] ?? ""];
 }
 
-/** Instances can share a game folder, so this lists each folder once, with everything that uses it. */
 export function byGameDir(instances: Instance[]) {
   const folders = new Map<string, Instance[]>();
   for (const instance of instances) {
@@ -61,7 +56,6 @@ export function InstanceQuicklink({ instance, command }: { instance: Instance; c
       title={`Create ${title} Quicklink`}
       quicklink={{
         name: `${title} ${instance.name}`,
-        // Typed as a built-in icon, but a quicklink also takes the path of an image.
         icon: join(environment.assetsPath, icon) as Icon,
         link: createDeeplink({ command: `${command}-instance`, context: { folder: instance.folder_name } }),
       }}

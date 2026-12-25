@@ -8,12 +8,10 @@ interface Props {
   path: string;
   kinds: Kind[];
   contents: Metadata & { problem?: string };
-  /** The instance it is in, and whether it is on. */
   place?: string;
   hash?: string;
 }
 
-/** What a file says about itself. */
 export function FileDetails({ title, path, kinds, contents, place, hash }: Props) {
   const rows = [
     ["Type", kinds.map((k) => KIND_TITLES[k]).join(" or ") || "Unknown"],

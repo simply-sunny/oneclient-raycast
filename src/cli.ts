@@ -8,7 +8,6 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const file = process.platform === "win32" ? "oneclient.exe" : "oneclient";
-// Raycast on macOS does not get the shell's PATH, so also look where people put command line tools.
 const folders = [
   ...(process.env.PATH ?? "").split(delimiter),
   join(homedir(), ".local", "bin"),
@@ -33,7 +32,6 @@ export class CliError extends Error {
   }
 }
 
-/** The CLI can't be used at all, so only what works without it is left. */
 export const isUnusable = (error: unknown) =>
   error instanceof CliError && (error.problem === "missing" || error.problem === "mismatch");
 
@@ -45,7 +43,6 @@ export function cliPath() {
 
 const BUSY = "another terminal is running a OneClient command";
 
-/** OneClient refuses a command while another one runs, unless its window is open, so this waits for its turn. */
 export async function runCli(...options: Parameters<typeof runOnce>) {
   const [, , , signal] = options;
   const giveUp = Date.now() + 15_000;
@@ -72,7 +69,6 @@ async function runOnce(args: string[], timeout = 5 * 60_000, onOutput?: (text: s
       running.child.stdout?.on("data", onOutput);
       running.child.stderr?.on("data", (text: string) => text.includes(BUSY) || onOutput(text));
     }
-    // Without this, a command that asks something would wait for an answer that can't come.
     running.child.stdin?.end();
     return (await running).stdout;
   } catch (error) {
@@ -88,5 +84,4 @@ async function runOnce(args: string[], timeout = 5 * 60_000, onOutput?: (text: s
 
 export const oneclient = (...args: string[]) => runCli(args);
 
-/** Runs a command on one instance. By number, because OneClient also accepts names and those can repeat. */
 export const cluster = ({ id }: { id: number }, ...args: string[]) => oneclient("cluster", String(id), ...args);

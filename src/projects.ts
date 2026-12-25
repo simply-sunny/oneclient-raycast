@@ -23,17 +23,14 @@ export interface Project {
   game_versions: string[];
 }
 
-/** Everything that matches, or only what fits the instance. */
 export async function searchProjects(provider: Provider, query: string, instance?: Instance, signal?: AbortSignal) {
   const found = new Map<string, Project>();
   for (const kind of KINDS) {
     if (instance && kind === "modpack") continue;
-    // CurseForge has none, and OneClient answers with an error.
     if (instance && kind === "mod" && provider === "curseforge" && isOrnithe(instance)) continue;
     const only = instance ? ["--cluster", String(instance.id)] : [];
     const limit = kind === "mod" ? "8" : "4";
     const args = ["package", "search", "--json", "--provider", provider, "--kind", kind, "--limit", limit, ...only];
-    // Some shaders are also resource packs, and come up as both.
     for (const project of JSON.parse(await runCli([...args, "--", query], 30_000, undefined, signal)) as Project[])
       found.set(project.id, project);
   }
@@ -47,7 +44,6 @@ export const projectUrl = ({ provider, content_type, slug }: Project) =>
     ? `https://www.curseforge.com/minecraft/${CURSEFORGE_PAGES[content_type]}/${slug}`
     : `https://modrinth.com/${content_type}/${slug}`;
 
-/** Packs and shaders work with every loader. CurseForge's results leave out versions, so OneClient checks on install. */
 export function fitsProject({ provider, content_type, loaders, game_versions }: Project, instance: Instance) {
   if (provider === "CurseForge") return content_type !== "mod" || !isOrnithe(instance);
   return (

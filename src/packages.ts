@@ -1,4 +1,4 @@
-import { Alert, confirmAlert, LocalStorage } from "@raycast/api";
+import { Alert, confirmAlert } from "@raycast/api";
 import { executeSQL } from "@raycast/utils";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -8,7 +8,6 @@ import { byGameDir, Instance } from "./instances";
 import { Contents, Kind, KINDS, Metadata, readContents } from "./jar";
 import { databasePath, dataDir } from "./paths";
 
-/** A mod, pack, shader or world in an instance. Two builds of a mod are two of these. */
 export interface Content extends Metadata {
   instance: Instance;
   kind: Kind;
@@ -16,14 +15,10 @@ export interface Content extends Metadata {
   path: string;
   file: string;
   enabled: boolean;
-  /** Worlds and the data packs in them have none, because OneClient does not track those as packages. */
   hash?: string;
-  /** The folder of the world this is, or is in. */
   world?: string;
   icon?: string;
-  /** Its id on Modrinth or CurseForge. */
   project?: string;
-  /** The version OneClient found the last time it checked. */
   update?: string;
 }
 
@@ -41,7 +36,6 @@ interface Row {
   update: string | null;
 }
 
-/** An unreadable file must not take the whole list with it. */
 const metadata = (path: string, key: string): Promise<Contents> =>
   remember(key, () => readContents(path)).catch(() => ({ kinds: [], ids: [], needs: [] }));
 
@@ -79,7 +73,6 @@ async function getPackages(instances: Instance[]): Promise<Content[]> {
   });
 }
 
-/** Worlds and their data packs, which are plain files in the game folder. */
 export async function getWorlds(instances: Instance[]): Promise<Content[]> {
   const found = await mapSome(byGameDir(instances), async ([game, sharing]) => {
     const saves = join(game, "saves");
@@ -112,7 +105,6 @@ export async function getContent(instances: Instance[]): Promise<Content[]> {
   );
 }
 
-/** What is on in the instance and has a mod in common with the file, so both can't be on together. */
 export function conflicts(ids: string[], hash: string, instance: Instance, installed: Content[]) {
   return installed.filter(
     (c) =>
@@ -122,7 +114,6 @@ export function conflicts(ids: string[], hash: string, instance: Instance, insta
 
 export const hashes = (contents: Content[]) => contents.flatMap((c) => c.hash ?? []);
 
-/** Turns content off, asking first when OneClient warns about it. Returns false when the answer is no. */
 export async function turnOff({ name, instance }: Pick<Content, "name" | "instance">, all: string[]) {
   try {
     await cluster(instance, "package", "disable", ...all);
@@ -143,7 +134,6 @@ export async function turnOff({ name, instance }: Pick<Content, "name" | "instan
   }
 }
 
-/** Every package of the instance by its hash, and whether it is on. */
 async function getState({ id }: Instance) {
   const rows = await executeSQL<{ hash: string; enabled: number }>(
     databasePath(),
@@ -152,79 +142,9 @@ async function getState({ id }: Instance) {
   return new Map(rows.map((row) => [row.hash, !!row.enabled]));
 }
 
-/** What the last install changed, by hash. */
-interface Change {
-  name: string;
-  date: string;
-  added: string[];
-  on: string[];
-  off: string[];
-}
-
-const changeKey = ({ folder_name }: Instance) => `last install ${folder_name}`;
-
-/** Runs an install, and remembers what it changed in each instance so that it can be undone. */
-export async function record<T>(instances: Instance[], name: string, work: () => Promise<T>) {
-  const before = await Promise.all(instances.map(getState));
-  const result = await work();
-  for (const [i, instance] of instances.entries()) {
-    const after = [...(await getState(instance))];
-    const pick = (was: boolean | undefined, is?: boolean) =>
-      after.flatMap(([hash, on]) => (before[i].get(hash) === was && (is ?? on) === on ? [hash] : []));
-    const change = { added: pick(undefined), on: pick(false, true), off: pick(true, false) };
-    if (!change.added.length && !change.on.length) continue;
-    const saved: Change = { name, date: new Date().toISOString(), ...change };
-    await LocalStorage.setItem(changeKey(instance), JSON.stringify(saved));
-  }
-  return result;
-}
-
-/** The last install, unless what it brought is gone or off by now. */
-export async function getLastInstall(instance: Instance, installed: Content[]) {
-  const saved = await LocalStorage.getItem<string>(changeKey(instance));
-  if (!saved) return undefined;
-  const { name, date, added, on, off }: Change = JSON.parse(saved);
-  const find = (all: string[], enabled: boolean) =>
-    installed.filter((c) => c.instance.id === instance.id && c.enabled === enabled && all.includes(c.hash!));
-  const last = { name, date: new Date(date), added: find(added, true), on: find(on, true), off: find(off, false) };
-  return last.added.length || last.on.length ? last : undefined;
-}
-
-export type LastInstall = NonNullable<Awaited<ReturnType<typeof getLastInstall>>>;
-
-/** Asks, then deletes what the install added and turns what it replaced back on. */
-export async function undoInstall(instance: Instance, { name, added, on, off }: LastInstall) {
-  const list = (contents: Content[]) => contents.map((c) => [c.name, c.version].filter(Boolean).join(" ")).join(", ");
-  const confirmed = await confirmAlert({
-    title: `Undo installing ${name}?`,
-    message: [
-      added.length && `Deletes ${list(added)} from ${instance.name}.`,
-      on.length && `Turns off ${list(on)}.`,
-      off.length && `Turns ${list(off)} back on.`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    primaryAction: { title: "Undo Install", style: Alert.ActionStyle.Destructive },
-  });
-  if (!confirmed) return false;
-  const now = hashes([...added, ...on]);
-  // Off before the old ones come on, because two builds can share a file name.
-  await cluster(instance, "package", "disable", "--force", ...now);
-  try {
-    if (off.length) await cluster(instance, "package", "enable", ...hashes(off));
-  } catch (error) {
-    await cluster(instance, "package", "enable", ...now);
-    throw error;
-  }
-  await LocalStorage.removeItem(changeKey(instance));
-  if (added.length) await deletePackages(instance, hashes(added), name);
-}
-
-/** `add` has to end with the new build on, or the old ones come back on. */
 export async function replace(instance: Instance, old: string[], hash: string, add: () => Promise<unknown>) {
   const before = await getState(instance);
   try {
-    // First, because builds can share a file name, and forced, because other mods may need this one.
     if (old.length) await cluster(instance, "package", "disable", "--force", ...old);
     await add();
     const after = await getState(instance);
@@ -244,7 +164,6 @@ export async function replace(instance: Instance, old: string[], hash: string, a
   }
 }
 
-/** Turns a build on, and the other builds of the same mod off. */
 export function turnOn(content: Content, installed: Content[]) {
   const { ids, instance } = content;
   const hash = content.hash!;
@@ -253,7 +172,6 @@ export function turnOn(content: Content, installed: Content[]) {
   );
 }
 
-/** Installs from Modrinth or CurseForge, and returns what could not be. OneClient leaves builds from files on next to it. */
 export async function addPackage(instance: Instance, ...sources: string[]) {
   const before = await getState(instance);
   const failed = await cluster(instance, "package", "add", ...sources).then(
@@ -271,7 +189,6 @@ export async function addPackage(instance: Instance, ...sources: string[]) {
   return failed;
 }
 
-/** Asks, then deletes. Several have to be packages of one instance, and `name` says what they are together. */
 export async function remove(contents: Content[], name = contents[0].name) {
   const [{ version, instance, kind, hash, world, file }] = contents;
   const several = contents.length > 1;
@@ -300,7 +217,6 @@ async function deletePackages(instance: Instance, all: string[], name: string) {
   try {
     await cluster(instance, "package", "rm", ...all);
   } catch (error) {
-    // Instances can share a game folder, and then lose it together.
     const { message } = error as Error;
     if (!message.includes("--yes")) throw error;
     const everywhere = await confirmAlert({

@@ -9,7 +9,6 @@ import { upload } from "./mclogs";
 import { redact, Show } from "./redact";
 import { withToast } from "./toast";
 
-/** The names the settings leave in copied logs. */
 export function shownNames(): Show {
   const { showName, showComputer } = getPreferenceValues<Preferences>();
   return { name: showName, computer: showComputer };
@@ -26,8 +25,7 @@ async function readRedacted(read: () => Promise<string>, show?: Show) {
   return redact(text, accounts, show);
 }
 
-/** Copies the text without ids, tokens and the names that should not show. Copies nothing if those can't be looked up. */
-export async function copyRedacted(what: string, read: () => Promise<string>, show: Show = {}, asFile?: string) {
+export async function copyRedacted(what: string, read: () => Promise<string>, show: Show, asFile?: string) {
   try {
     const safe = await readRedacted(read, show);
     if (asFile) {
@@ -63,7 +61,6 @@ export function CopyLogActions({ name, path }: { name: string; path: string }) {
         icon={Icon.Upload}
         onAction={() =>
           withToast("Uploading log", "Link copied", "Could not upload log", async () => {
-            // Always hides both names, because anyone with the link can read it.
             const url = await upload(await readRedacted(read));
             await Clipboard.copy(url);
             return url;
