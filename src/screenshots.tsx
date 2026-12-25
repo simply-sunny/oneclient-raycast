@@ -3,8 +3,8 @@ import { usePromise } from "@raycast/utils";
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { useState } from "react";
-import { byGameDir, getInstances, Instance } from "./instances";
-import { errorDetails, getOneClient } from "./oneclient";
+import { byGameDir, getInstances, Instance, keywords } from "./instances";
+import { errorDetails, OneClientErrorActions } from "./oneclient";
 
 interface Screenshot {
   path: string;
@@ -27,10 +27,9 @@ async function getScreenshots() {
   return { screenshots, instances };
 }
 
-/** Browse Instances passes an instance to start on. Otherwise the last choice is remembered. */
-export default function Screenshots({ instance: only }: { instance?: string }) {
+export function ScreenshotGrid({ instance: only }: { instance?: string }) {
   const [instance, setInstance] = useState(only ?? "all");
-  const { data, error, isLoading } = usePromise(getScreenshots, [], { onError: () => {} });
+  const { data, error, isLoading, revalidate } = usePromise(getScreenshots, [], { onError: () => {} });
   const shown = data?.screenshots.filter(
     (s) => instance === "all" || s.instances.some((i) => i.folder_name === instance),
   );
@@ -40,6 +39,7 @@ export default function Screenshots({ instance: only }: { instance?: string }) {
       isLoading={isLoading}
       columns={3}
       aspectRatio="16/9"
+      filtering
       searchBarPlaceholder="Search screenshots"
       searchBarAccessory={
         data && (
@@ -55,7 +55,7 @@ export default function Screenshots({ instance: only }: { instance?: string }) {
       <Grid.EmptyView
         icon={error ? Icon.Warning : Icon.Image}
         {...(error ? errorDetails(error) : { title: "No Screenshots", description: "Press F2 in game to take one." })}
-        actions={error && getOneClient}
+        actions={error ? <OneClientErrorActions error={error} retry={revalidate} /> : undefined}
       />
       {shown?.map(({ path, instances, taken }) => (
         <Grid.Item
@@ -63,12 +63,12 @@ export default function Screenshots({ instance: only }: { instance?: string }) {
           content={{ source: path }}
           title={taken.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
           subtitle={instances.map((i) => i.name).join(", ")}
-          keywords={[basename(path), ...instances.flatMap((i) => [i.name, i.mc_version])]}
+          keywords={[basename(path), ...instances.flatMap(keywords)]}
           quickLook={{ path }}
           actions={
             <ActionPanel>
-              <Action.Open title="Open Screenshot" target={path} />
-              <Action.CopyToClipboard title="Copy Screenshot" content={{ file: path }} />
+              <Action.Open title="Open" target={path} />
+              <Action.CopyToClipboard title="Copy" content={{ file: path }} />
               <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />
               <Action.ShowInFinder path={path} />
             </ActionPanel>
@@ -77,4 +77,8 @@ export default function Screenshots({ instance: only }: { instance?: string }) {
       ))}
     </Grid>
   );
+}
+
+export default function Screenshots() {
+  return <ScreenshotGrid />;
 }

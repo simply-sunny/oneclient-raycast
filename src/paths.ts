@@ -16,7 +16,7 @@ function configDir() {
 }
 
 /** Where instances and the database live. The user can move it. */
-function dataDir() {
+export function dataDir() {
   const config = configDir();
   let moved: string | undefined;
   try {
@@ -49,6 +49,9 @@ export function gameDir(folder: string, kind: number) {
   const isName = group !== "" && group !== "." && group !== ".." && !/[\\/]/.test(group);
   return isName ? join(dataDir(), "shared", group) : join(dataDir(), ".minecraft");
 }
+
+export const latestLog = ({ folder_name, kind }: { folder_name: string; kind: number }) =>
+  join(gameDir(folder_name, kind), "logs", "latest.log");
 
 /** An instance's own cover, or else the version art OneClient has already downloaded. */
 export function artPath(folder: string, version: string, cover: string | null) {

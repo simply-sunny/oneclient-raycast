@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildArgs, isRisky, parseHelp } from "../src/commands";
+import { parseLink } from "../src/links";
+import { countStats, duration } from "../src/stats";
+
+test("links", () => {
+  const type = (url: string) => {
+    const link = parseLink(url);
+    return link?.type === "github" ? `${link.repo} ${link.tag}` : link?.type;
+  };
+  assert.equal(type("https://modrinth.com/mod/sodium"), "page");
+  assert.equal(type("https://www.curseforge.com/minecraft/mc-mods/jei"), "page");
+  assert.equal(type("https://example.com/files/My%20Mod.jar?x=1"), "file");
+  assert.equal(type("https://github.com/a/b/releases/download/v1/x.jar"), "file");
+  assert.equal(type("https://github.com/a/b"), "a/b undefined");
+  assert.equal(type("https://github.com/a/b/releases/tag/v1%2B2"), "a/b v1+2");
+  assert.equal(type("https://github.com/a/b/releases"), "a/b undefined");
+  assert.equal(type("https://github.com/a/b/pull/12"), undefined);
+  assert.equal(type("http://example.com/x.jar"), undefined);
+  assert.equal(type("file:///etc/x.jar"), undefined);
+  assert.equal(type("sodium"), undefined);
+});
+
+const HELP = `Do a thing to a cluster
+
+Usage: oneclient cluster <CLUSTER> thing [OPTIONS] --version <MC_VERSION> <NAME>
+
+Arguments:
+  <NAME>
+          
+
+Options:
+  -V, --version <MC_VERSION>
+          Minecraft version, e.g. 1.21.5
+
+  -l, --loader <LOADER>
+          [default: vanilla]
+          [possible values: vanilla, forge]
+
+  -k, --kind <KIND>
+          Possible values:
+          - oneclient: OneClient's curated setup
+          - vanilla
+
+  -t, --tag <TAGS>
+          
+
+      --dedicated
+          Its own game folder
+
+  -y, --yes
+          Do not ask for confirmation
+
+  -h, --help
+          Print help
+`;
+
+test("a command's help becomes a form and its arguments", () => {
+  const parsed = parseHelp(["cluster", "thing"], HELP);
+  assert.ok("command" in parsed);
+  const { command } = parsed;
+  assert.equal(command.about, "Do a thing to an instance");
+  assert.deepEqual(
+    command.fields.map((f) => [f.name, f.type, f.required, f.multiple, f.choices.length, f.initial]),
+    [
+      ["name", "text", true, false, 0, undefined],
+      ["version", "text", true, false, 0, undefined],
+      ["loader", "choice", false, false, 2, "vanilla"],
+      ["kind", "choice", false, false, 2, undefined],
+      ["tag", "text", false, true, 0, undefined],
+      ["dedicated", "checkbox", false, false, 0, undefined],
+    ],
+  );
+  assert.ok(isRisky(command));
+  const values = { "field-0": "-odd; name", "field-1": "1.21.5", "field-4": "a\n\nb c", "field-5": true };
+  assert.deepEqual(buildArgs(command, 3, values), [
+    ...[
+      "cluster",
+      "3",
+      "thing",
+      "--version=1.21.5",
+      "--tag=a",
+      "--tag=b c",
+      "--dedicated",
+      "--yes",
+      "--",
+      "-odd; name",
+    ],
+  ]);
+  assert.throws(() => buildArgs(command, 3, {}), /Fill in name/);
+});
+
+test("stats count like OneClient does", () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 5, day, hour, minute).toISOString();
+  const session = (from: string, to: string | null) => ({ started_at: from, ended_at: to });
+  const sessions = [
+    session(at(1, 10), at(1, 11)),
+    session(at(3, 23), at(4, 1, 30)),
+    session(at(5, 9), at(5, 9)),
+    session(at(6, 9), null),
+  ];
+  const stats = countStats(sessions, 6, new Date(2026, 5, 6, 12));
+  assert.deepEqual(
+    [stats.total, stats.sessions, stats.longest, stats.streak, stats.bestStreak],
+    [12600, 2, 9000, 3, 3],
+  );
+  assert.deepEqual(
+    stats.daily.map((d) => [d.seconds, d.sessions]),
+    [
+      [3600, 1],
+      [0, 0],
+      [3600, 1],
+      [5400, 1],
+      [0, 0],
+      [0, 0],
+    ],
+  );
+  // A shorter range cuts a session that began before it, and leaves the totals alone.
+  const short = countStats(sessions, 3, new Date(2026, 5, 6, 12));
+  assert.deepEqual([short.total, short.sessions, short.longest, short.bestStreak], [12600, 1, 5400, 3]);
+  assert.deepEqual([59, 960, 47400, 194400].map(duration), ["0m", "16m", "13h 10m", "2d 6h"]);
+});

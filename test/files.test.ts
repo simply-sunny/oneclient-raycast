@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fit, madeFor } from "../src/compat";
+import { getDownloads, readDownload, sameRelease } from "../src/downloads";
+import { readContents } from "../src/jar";
+import { withZip } from "../src/zip";
+import { fabric, folder, save, zip } from "./files";
+import { raycast } from "./raycast-api";
+
+const on = (mc_version: string, mc_loader: number) => ({ mc_version, mc_loader });
+const FORGE = 1;
+const NEOFORGE = 2;
+const QUILT = 3;
+const FABRIC = 4;
+const toml = (range: string) =>
+  `[[mods]]\nmodId="demo"\ndisplayName="Demo"\nversion="2.0"\n[[dependencies.demo]]\nmodId="minecraft"\nversionRange="${range}"`;
+
+test("mods for each loader", async () => {
+  const cases: [string, Record<string, string>, number, number][] = [
+    [
+      "fabric",
+      { "fabric.mod.json": '{"id":"demo","name":"Demo","version":"2.0","depends":{"minecraft":"~1.21.5"}}' },
+      FABRIC,
+      FORGE,
+    ],
+    [
+      "quilt",
+      {
+        "quilt.mod.json":
+          '{"quilt_loader":{"id":"demo","version":"2.0","metadata":{"name":"Demo"},"depends":[{"id":"minecraft","versions":"~1.21.5"}]}}',
+      },
+      QUILT,
+      FABRIC,
+    ],
+    ["forge", { "META-INF/mods.toml": toml("[1.21.5,1.22)") }, FORGE, NEOFORGE],
+    ["neoforge", { "META-INF/neoforge.mods.toml": toml("[1.21.5]") }, NEOFORGE, FORGE],
+    [
+      "old forge",
+      { "mcmod.info": '[{"modid":"demo","name":"Demo","version":"2.0","mcversion":"1.21.5"}]' },
+      FORGE,
+      FABRIC,
+    ],
+  ];
+  for (const [name, files, right, wrong] of cases) {
+    const contents = await readContents(save(`${name}.jar`, zip(files)));
+    assert.deepEqual(
+      [contents.kinds, contents.ids, contents.name, contents.version],
+      [["mod"], ["demo"], "Demo", "2.0"],
+      name,
+    );
+    assert.equal(fit(contents, on("1.21.5", right)), "yes", name);
+    assert.equal(fit(contents, on("1.21.5", wrong)), "no", name);
+    assert.equal(fit(contents, on("1.20.1", right)), "no", name);
+    assert.ok(madeFor(contents), name);
+  }
+});
+
+test("other content is told apart by what is inside, not by its name", async () => {
+  const kinds = async (files: Record<string, string>) => (await readContents(save("mod-1.21.5.zip", zip(files)))).kinds;
+  assert.deepEqual(await kinds({ "shaders/final.fsh": "" }), ["shader"]);
+  assert.deepEqual(await kinds({ "pack.mcmeta": "{}", "assets/a.png": "" }), ["resourcepack"]);
+  assert.deepEqual(await kinds({ "pack.mcmeta": "{}", "data/a.json": "" }), ["datapack"]);
+  assert.deepEqual(await kinds({ "pack.mcmeta": "{}", "assets/a": "", "data/a": "" }), ["resourcepack", "datapack"]);
+  assert.deepEqual(await kinds({ "modrinth.index.json": '{"name":"P","dependencies":{"minecraft":"1.21.5"}}' }), [
+    "modpack",
+  ]);
+  assert.deepEqual(await kinds({ "level.dat": "" }), []);
+  assert.deepEqual(await kinds({ "holiday.jpg": "" }), []);
+});
+
+test("a file that does not say what it needs is unknown, not compatible", async () => {
+  const contents = await readContents(save("bare.jar", zip({ "fabric.mod.json": '{"id":"bare","version":"1"}' })));
+  assert.equal(fit(contents, on("1.21.5", FABRIC)), "unknown");
+  const unreadable = await readContents(save("odd.jar", zip({ "fabric.mod.json": "{" })));
+  assert.ok(unreadable.problem);
+});
+
+test("broken and unfinished files", async () => {
+  await assert.rejects(readContents(save("text.jar", "nope")), /damaged/);
+  const whole = fabric("cut");
+  await assert.rejects(readContents(save("cut.jar", whole.subarray(0, whole.length - 30))), /damaged/);
+  const flipped = Buffer.from(whole);
+  flipped[flipped.indexOf("cut")]++;
+  await assert.rejects(
+    withZip(save("flipped.jar", flipped), (z) => z.verify()),
+    /damaged/,
+  );
+});
+
+test("downloads leave out broken files and copies, and group a release", async () => {
+  save("a+1.21.5.jar", fabric("rel", "3.0.0+1.21.5"));
+  save("a+1.21.8.jar", fabric("rel", "3.0.0+1.21.8", "~1.21.8"));
+  save("a+1.21.5 (1).jar", fabric("rel", "3.0.0+1.21.5"));
+  save("a.jar.crdownload", fabric("rel", "4.0.0"));
+  raycast.preferences.downloads = folder;
+  const downloads = await getDownloads();
+  const release = downloads.filter((d) => d.contents.ids[0] === "rel");
+  assert.equal(release.length, 2);
+  assert.ok(!downloads.some((d) => /text|cut|crdownload/.test(d.path)));
+  assert.equal(sameRelease(release[0], downloads).length, 2);
+});
+
+test("a changed file is read again", async () => {
+  const path = save("changing.jar", fabric("one"));
+  const first = await readDownload(path);
+  save("changing.jar", fabric("another"));
+  const second = await readDownload(path);
+  assert.notEqual(first.hash, second.hash);
+  assert.deepEqual(second.contents.ids, ["another"]);
+});
