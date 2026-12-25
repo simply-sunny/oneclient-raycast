@@ -85,7 +85,7 @@ export function duration(seconds: number) {
   return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+export const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 interface Dashboard {
   name: string;

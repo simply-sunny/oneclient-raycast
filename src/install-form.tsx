@@ -8,6 +8,7 @@ import { getInstances, Instance } from "./instances";
 import { Kind, KIND_TITLES } from "./jar";
 import { safeMarkdown } from "./markdown";
 import { errorDetails } from "./oneclient";
+import { useInstall } from "./install-warning";
 import { offerRestart, relaunch } from "./launch";
 import { Content, getContent, getWorlds, record } from "./packages";
 import { withToast } from "./toast";
@@ -95,6 +96,7 @@ async function getData(paths: string[]) {
 export function InstallForm({ paths, instance, replaces, onDone }: Props) {
   const { data, error, isLoading } = usePromise(getData, [paths], { onError: () => {} });
   const { pop, push } = useNavigation();
+  const install = useInstall();
   const [kinds, setKinds] = useState<Record<string, Kind>>({});
   const [chosen, setChosen] = useState<Record<string, string[] | undefined>>({});
   const submitted = useRef(false);
@@ -156,7 +158,7 @@ export function InstallForm({ paths, instance, replaces, onDone }: Props) {
       return;
     }
     submitted.current = true;
-    const results = await runInstall(jobs).finally(() => (submitted.current = false));
+    const results = await install(jobs).finally(() => (submitted.current = false));
     if (!results) return;
     onDone?.();
     if (jobs.length > 1) push(<Results results={results} />);

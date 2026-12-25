@@ -27,6 +27,7 @@ import {
   turnOn,
   undoInstall,
 } from "../src/packages";
+import { fetchPack, getPackMods, readPack } from "../src/packs";
 import { databasePath, gameDir } from "../src/paths";
 import { searchProjects } from "../src/projects";
 import { fabric, save, zip } from "./files";
@@ -343,13 +344,8 @@ esac
       await relaunch(one);
       const [next] = await getRunning();
       assert.ok(next && next.pid !== game.pid);
-      assert.match(
-        called()
-          .trim()
-          .split("\n")
-          .findLast((c) => c.includes("launch"))!,
-        /--account \S+2$/,
-      );
+      // With OneClient open, the default account is switched around the launch instead.
+      assert.match(called().trim(), /account \S+2$|account use \S+2\n.*launch --detach\naccount use \S+1$/);
       await kill(next);
     } finally {
       delete raycast.preferences.cli;
@@ -389,6 +385,21 @@ esac
     const last = await getLastInstall(two, await getContent([two]));
     await undoInstall(two, last!);
     assert.deepEqual(await versionsOn("zoomify", two), ["0.0.1-local"]);
+  });
+
+  await t.test("adds what fits from a modpack, and says what does not", async () => {
+    const { path, version } = await fetchPack("fabulously-optimized");
+    assert.equal(version.version_type, "release");
+    const pack = await readPack(path);
+    assert.equal(pack.loader, "fabric");
+    const mods = await getPackMods(pack.projects);
+    assert.ok(mods.length > 20 && mods.some((m) => m.title === "Sodium"), `${mods.length}`);
+    assert.deepEqual(await addPackage(two, "mr:lithium", "mr:nothing-has-this-name", "mr:ferrite-core"), [
+      "mr:nothing-has-this-name",
+    ]);
+    assert.equal((await versionsOn("lithium", two)).length, 1);
+    assert.equal((await versionsOn("ferritecore", two)).length, 1);
+    await assert.rejects(addPackage(two, "mr:nothing-has-this-name"));
   });
 
   await t.test("reads every command of the CLI", async () => {

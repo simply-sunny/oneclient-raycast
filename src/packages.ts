@@ -253,14 +253,22 @@ export function turnOn(content: Content, installed: Content[]) {
   );
 }
 
-/** Installs from Modrinth or CurseForge. OneClient would leave the builds it did not download itself on next to it. */
-export async function addPackage(instance: Instance, source: string) {
+/** Installs from Modrinth or CurseForge, and returns what could not be. OneClient leaves builds from files on next to it. */
+export async function addPackage(instance: Instance, ...sources: string[]) {
   const before = await getState(instance);
-  await cluster(instance, "package", "add", source);
+  const failed = await cluster(instance, "package", "add", ...sources).then(
+    (): string[] => [],
+    (error: Error) => {
+      const some = error.message.match(/not added: (.+)$/)?.[1].split(", ") ?? sources;
+      if (some.length >= sources.length) throw error;
+      return some;
+    },
+  );
   const installed = await getContent([instance]);
   for (const added of installed.filter((c) => c.hash && c.enabled && !before.get(c.hash))) {
     if (conflicts(added.ids, added.hash!, instance, installed).length) await turnOn(added, installed);
   }
+  return failed;
 }
 
 /** Asks, then deletes. Several have to be packages of one instance, and `name` says what they are together. */

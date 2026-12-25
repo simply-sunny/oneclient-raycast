@@ -2,21 +2,23 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { parseLink } from "../src/links";
+import { safeMarkdown } from "../src/markdown";
 import { countStats, duration } from "../src/stats";
+
+test("names with brackets do not turn into formulas", () => {
+  assert.doesNotMatch(safeMarkdown("Zoomify (Zoom) [EMF]"), /[\\()[\]]/);
+});
 
 test("links", () => {
   const type = (url: string) => {
     const link = parseLink(url);
-    return link?.type === "github" ? `${link.repo} ${link.tag}` : link?.type;
+    return link?.type;
   };
   assert.equal(type("https://modrinth.com/mod/sodium"), "page");
   assert.equal(type("https://www.curseforge.com/minecraft/mc-mods/jei"), "page");
   assert.equal(type("https://example.com/files/My%20Mod.jar?x=1"), "file");
-  assert.equal(type("https://github.com/a/b/releases/download/v1/x.jar"), "file");
-  assert.equal(type("https://github.com/a/b"), "a/b undefined");
-  assert.equal(type("https://github.com/a/b/releases/tag/v1%2B2"), "a/b v1+2");
-  assert.equal(type("https://github.com/a/b/releases"), "a/b undefined");
-  assert.equal(type("https://github.com/a/b/pull/12"), undefined);
+  assert.equal(type("https://github.com/a/b/releases/download/v1/x.jar"), undefined);
+  assert.equal(type("https://github.com/a/b"), undefined);
   assert.equal(type("http://example.com/x.jar"), undefined);
   assert.equal(type("file:///etc/x.jar"), undefined);
   assert.equal(type("sodium"), undefined);

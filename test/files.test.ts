@@ -4,6 +4,7 @@ import { fit, madeFor } from "../src/compat";
 import { getDownloads, readDownload, sameRelease } from "../src/downloads";
 import { readContents } from "../src/jar";
 import { withZip } from "../src/zip";
+import { readPack } from "../src/packs";
 import { fabric, folder, save, zip } from "./files";
 import { raycast } from "./raycast-api";
 
@@ -107,4 +108,28 @@ test("a changed file is read again", async () => {
   const second = await readDownload(path);
   assert.notEqual(first.hash, second.hash);
   assert.deepEqual(second.contents.ids, ["another"]);
+});
+
+test("a modpack lists its mods from Modrinth, without the ones for servers", async () => {
+  const file = (id: string, client = "required") => ({
+    env: { client },
+    downloads: [`https://cdn.modrinth.com/data/${id}/versions/v1/${id}.jar`],
+  });
+  const index = {
+    name: "Pack",
+    dependencies: { minecraft: "1.21.5", "fabric-loader": "0.16.0" },
+    files: [
+      file("AAA"),
+      file("BBB", "unsupported"),
+      { downloads: ["https://github.com/a/b/releases/download/1/c.jar"] },
+    ],
+  };
+  const path = save("pack.mrpack", zip({ "modrinth.index.json": JSON.stringify(index) }));
+  assert.deepEqual(await readPack(path), {
+    name: "Pack",
+    minecraft: "1.21.5",
+    loader: "fabric",
+    projects: ["AAA"],
+  });
+  await assert.rejects(readPack(save("other.mrpack", zip({ "a.txt": "" }))), /not a Modrinth modpack/);
 });

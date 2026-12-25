@@ -18,7 +18,8 @@ import { oneclient } from "./cli";
 import { madeFor } from "./compat";
 import { Download, downloadsFolder, getDownloads, sameRelease, title } from "./downloads";
 import { FileDetails } from "./file-details";
-import { bestInstance, InstallForm, runInstall } from "./install-form";
+import { bestInstance, InstallForm } from "./install-form";
+import { useInstall } from "./install-warning";
 import { getInstances, Instance } from "./instances";
 import { KIND_TITLES } from "./jar";
 import { offerRestart, relaunch } from "./launch";
@@ -26,11 +27,17 @@ import { getRunning } from "./games";
 import { download, Link, parseLink } from "./links";
 import { ContentList, KIND_ICONS } from "./manage-content";
 import { OneClientError } from "./oneclient";
+import { PackSource, PackView } from "./pack-view";
 import { addPackage, Content, getContent, record, remove } from "./packages";
 import { fitsProject, Project, projectUrl, Provider, PROVIDERS, searchProjects } from "./projects";
-import { RemoteFiles, Scope, useDownload } from "./remote";
 import { shortcut } from "./shortcuts";
 import { withToast } from "./toast";
+
+interface Scope {
+  instance?: Instance;
+  replaces?: Content;
+  onDone?: () => void;
+}
 
 async function getData() {
   const instances = await getInstances();
@@ -102,6 +109,12 @@ function InstallIn({ instances, name, source, add }: InstallInProps) {
   );
 }
 
+const isPack = (path: string) => /\.mrpack$/i.test(path);
+
+const OpenPack = ({ source, scope }: { source: PackSource; scope: Scope }) => (
+  <Action.Push title="Open Modpack" icon={Icon.Layers} target={<PackView source={source} {...scope} />} />
+);
+
 /** One tag, because one for each instance fills the row. */
 function installedTag(names: string[]) {
   if (!names.length) return [];
@@ -142,7 +155,9 @@ function ProjectItem({ project, instances, installed, scope }: ProjectProps) {
       ]}
       actions={
         <ActionPanel title={summary}>
-          {modpack ? (
+          {modpack && provider === "Modrinth" ? (
+            <OpenPack source={{ project: id }} scope={scope} />
+          ) : modpack ? (
             <Action
               title="Install as New Instance"
               icon={Icon.Plus}
@@ -160,9 +175,9 @@ function ProjectItem({ project, instances, installed, scope }: ProjectProps) {
   );
 }
 
-/** A copied or typed link, which can be a page, a file or a GitHub repository. */
+/** A copied or typed link, which can be a page or a file. */
 function LinkItem({ link, instances, scope }: { link: Link; instances: Instance[]; scope: Scope }) {
-  const start = useDownload(scope);
+  const { push } = useNavigation();
   const { url, name } = link;
   const add = useAdd(name, scope.onDone);
   return (
@@ -173,17 +188,35 @@ function LinkItem({ link, instances, scope }: { link: Link; instances: Instance[
       keywords={[url]}
       actions={
         <ActionPanel>
-          {link.type === "github" && (
-            <Action.Push title="Show Releases" icon={Icon.List} target={<RemoteFiles link={link} {...scope} />} />
-          )}
           {link.type === "file" && (
             <Action
               title="Download and Install…"
               icon={Icon.Download}
-              onAction={() => start(name, async () => [await download(link)])}
+              onAction={async () => {
+                let path = "";
+                const done = await withToast(
+                  `Downloading ${name}`,
+                  `Downloaded ${name}`,
+                  `Could not download ${name}`,
+                  async () => {
+                    path = await download(link);
+                  },
+                );
+                if (done)
+                  push(
+                    isPack(path) ? (
+                      <PackView source={{ path }} {...scope} />
+                    ) : (
+                      <InstallForm paths={[path]} {...scope} />
+                    ),
+                  );
+              }}
             />
           )}
-          {link.type === "page" && link.modpack && (
+          {link.type === "page" && link.modpack && url.includes("modrinth.com/") && (
+            <OpenPack source={{ project: name }} scope={scope} />
+          )}
+          {link.type === "page" && link.modpack && !url.includes("modrinth.com/") && (
             <Action
               title="Install as New Instance"
               icon={Icon.Plus}
@@ -225,6 +258,7 @@ function candidates(all: Download[], replaces?: Content) {
 /** Recent downloads and links, for one instance or for whichever each file was made for. */
 export function Install({ instance, replaces }: { instance?: Instance; replaces?: Content }) {
   const { data, error, isLoading, revalidate } = usePromise(getData, [], { onError: () => {} });
+  const install = useInstall();
   const [search, setSearch] = useState("");
   const typed = parseLink(search);
   const scope: Scope = { instance, replaces, onDone: revalidate };
@@ -306,8 +340,7 @@ export function Install({ instance, replaces }: { instance?: Instance; replaces?
       />
     );
     const run = async () => {
-      const [result] =
-        (await runInstall([{ download: d, kind, instance: goal, replaces: replaces && [replaces] }])) ?? [];
+      const [result] = (await install([{ download: d, kind, instance: goal, replaces: replaces && [replaces] }])) ?? [];
       revalidate();
       return result && !result.error;
     };
@@ -349,6 +382,8 @@ export function Install({ instance, replaces }: { instance?: Instance; replaces?
                   }}
                 />
               </>
+            ) : isPack(d.path) ? (
+              <OpenPack source={{ path: d.path }} scope={scope} />
             ) : (
               <Action.Push title="Choose Where to Install…" icon={Icon.Download} target={form([d.path], instance)} />
             )}
@@ -371,7 +406,7 @@ export function Install({ instance, replaces }: { instance?: Instance; replaces?
                         kinds,
                         title: "Replace This",
                         onPick: async (c) => {
-                          await runInstall([
+                          await install([
                             { download: d, kind: c.kind, instance: c.instance, world: c.world, replaces: [c] },
                           ]);
                           revalidate();
