@@ -349,6 +349,9 @@ esac
     const [modmenu] = (await named("modmenu", two)).filter((c) => c.enabled);
     await assert.rejects(swap(modmenu, page("mod/modmenu")), /already installed/);
     assert.equal((await versionsOn("modmenu", two)).length, 1);
+    await swap(modmenu, page("datapack/terralith"));
+    assert.deepEqual(await versionsOn("modmenu", two), []);
+    assert.equal((await getContent([two])).find((c) => c.enabled && /terralith/i.test(c.file))?.kind, "mod");
 
     const packs = async () => (await getContent([one])).filter((c) => c.kind === "datapack");
     const [old] = await packs();
@@ -356,6 +359,7 @@ esac
     const now = await packs();
     assert.equal(now.length, 1);
     assert.match(now[0].file, /terralith/i);
+    await assert.rejects(swap(now[0], page("mod/terralith")), /already installed/);
   });
 
   await t.test("a link to one version of a modpack opens that version", async () => {
