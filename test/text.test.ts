@@ -3,10 +3,34 @@ import { test } from "node:test";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { parseLink } from "../src/links";
 import { safeMarkdown } from "../src/markdown";
+import { bestFirst } from "../src/projects";
 import { countStats, duration } from "../src/stats";
 
 test("names with brackets do not turn into formulas", () => {
   assert.doesNotMatch(safeMarkdown("Zoomify (Zoom) [EMF]"), /[\\()[\]]/);
+});
+
+test("search puts the name you typed first, then the most downloaded", () => {
+  const project = (name: string, downloads: number, slug = name) => ({ name, slug, downloads });
+  const order = (query: string, ...projects: ReturnType<typeof project>[]) =>
+    bestFirst(projects, query).map(({ name }) => name);
+  assert.deepEqual(
+    order(
+      "fabulously optimized",
+      project("OverAllPVP", 4385),
+      project("Fabulously Optimized for PVP", 582),
+      project("Fabulously Optimized", 20483839),
+    ),
+    ["Fabulously Optimized", "Fabulously Optimized for PVP", "OverAllPVP"],
+  );
+  assert.deepEqual(order("xaeros minimap", project("Minimap", 9), project("Xaero's Minimap", 5)), [
+    "Xaero's Minimap",
+    "Minimap",
+  ]);
+  assert.deepEqual(order("jei", project("JEI Addon", 9), project("Just Enough Items", 5, "jei")), [
+    "Just Enough Items",
+    "JEI Addon",
+  ]);
 });
 
 test("links", () => {
