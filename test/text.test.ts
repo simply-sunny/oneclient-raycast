@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { copyRedacted } from "../src/copy";
+import { copyRedacted, uploadLog } from "../src/copy";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { parseLink } from "../src/links";
 import { safeMarkdown } from "../src/markdown";
@@ -49,6 +49,22 @@ test("a log can be copied without the CLI, after a warning if a name may stay in
     assert.equal(raycast.copied.length, 2);
     assert.doesNotMatch(raycast.toasts.at(-1)!.title, /without your (player )?name/);
   } finally {
+    delete raycast.preferences.cli;
+  }
+});
+
+test("a log is only uploaded without the CLI after a warning", async (t) => {
+  raycast.preferences.cli = "/nowhere";
+  const post = t.mock.method(globalThis, "fetch", async () => Response.json({ url: "https://mclo.gs/x" }));
+  const read = async () => "hello";
+  try {
+    raycast.answer = false;
+    assert.deepEqual([await uploadLog(read), post.mock.callCount()], [false, 0]);
+    raycast.answer = true;
+    assert.deepEqual([await uploadLog(read), post.mock.callCount()], [true, 1]);
+    assert.equal(raycast.copied.at(-1), "https://mclo.gs/x");
+  } finally {
+    raycast.answer = true;
     delete raycast.preferences.cli;
   }
 });
