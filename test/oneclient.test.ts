@@ -228,7 +228,7 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     }
   });
 
-  await t.test("a launch says what it does, and can be cancelled at any point", async () => {
+  await t.test("a launch says what it does, and can be canceled at any point", async () => {
     const calls = join(process.env.HOME!, `${run} calls`);
     const pid = join(process.env.HOME!, `${run} pid`);
     const fake = join(process.env.HOME!, `${run} cli`);
@@ -265,11 +265,11 @@ esac
         return launch(one, { onStatus, signal: controller.signal }).then(() => seen);
       };
 
-      assert.deepEqual(await start("Checking for updates"), ["Checking for updates", "Cancelling"]);
+      assert.deepEqual(await start("Checking for updates"), ["Checking for updates", "Canceling"]);
       assert.doesNotMatch(called(), /launch/);
-      assert.match(raycast.toasts.at(-1)!.title, /Cancelled launching/);
+      assert.match(raycast.toasts.at(-1)!.title, /Canceled launching/);
 
-      assert.equal((await start("Opening Minecraft")).at(-1), "Cancelling");
+      assert.equal((await start("Opening Minecraft")).at(-1), "Canceling");
       assert.match(called(), /launch --detach[\s\S]*stop/);
       assert.deepEqual(await getRunning(), []);
 
@@ -336,15 +336,23 @@ esac
   await t.test("a pasted project takes the place of what it replaces", async () => {
     await install(job(await mod("gamma", "1.0.0"), two), await getContent([two]));
     const [gamma] = await named("gamma", two);
-    await swap(gamma, "https://modrinth.com/mod/modmenu");
+    const page = (path: string) => {
+      const link = parseLink(`https://modrinth.com/${path}`);
+      assert.ok(link?.type === "page");
+      return link;
+    };
+    const untouched = (await getContent([two])).length;
+    await assert.rejects(swap(gamma, page("resourcepack/fresh-animations")), /resource pack, not a mod/);
+    assert.deepEqual([await versionsOn("gamma", two), (await getContent([two])).length], [["1.0.0"], untouched]);
+    await swap(gamma, page("mod/modmenu"));
     assert.deepEqual([await versionsOn("gamma", two), (await versionsOn("modmenu", two)).length], [[], 1]);
     const [modmenu] = (await named("modmenu", two)).filter((c) => c.enabled);
-    await assert.rejects(swap(modmenu, "https://modrinth.com/mod/modmenu"), /already installed/);
+    await assert.rejects(swap(modmenu, page("mod/modmenu")), /already installed/);
     assert.equal((await versionsOn("modmenu", two)).length, 1);
 
     const packs = async () => (await getContent([one])).filter((c) => c.kind === "datapack");
     const [old] = await packs();
-    await swap(old, "https://modrinth.com/datapack/terralith");
+    await swap(old, page("datapack/terralith"));
     const now = await packs();
     assert.equal(now.length, 1);
     assert.match(now[0].file, /terralith/i);
