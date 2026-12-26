@@ -88,6 +88,21 @@ test("broken and unfinished files", async () => {
   );
 });
 
+test("a small file can't freeze the reader or fill the memory", async () => {
+  const blank = ["\n", "\r", "\r\n", "\u2028", " \n"].map((line) => line.repeat(200_000));
+  const start = performance.now();
+  for (const lines of blank) {
+    const files = { "META-INF/mods.toml": `${lines}${toml("[1.21.5]")}${lines}` };
+    assert.deepEqual((await readContents(save("blank.jar", zip(files)))).ids, ["demo"]);
+  }
+  const brackets = await readContents(save("brackets.jar", zip({ "META-INF/mods.toml": toml("[".repeat(200_000)) })));
+  assert.equal(fit(brackets, on("1.21.5", FORGE)), "unknown");
+  assert.ok(performance.now() - start < 5000);
+  const huge = zip({ "fabric.mod.json": JSON.stringify({ id: "huge", name: " ".repeat(17 * 1024 * 1024) }) });
+  const contents = await readContents(save("huge.jar", huge));
+  assert.deepEqual([contents.ids, contents.problem], [[], "Its mod information can't be read"]);
+});
+
 test("downloads leave out broken files and copies, and group a release", async () => {
   save("a+1.21.5.jar", fabric("rel", "3.0.0+1.21.5"));
   save("a+1.21.8.jar", fabric("rel", "3.0.0+1.21.8", "~1.21.8"));
