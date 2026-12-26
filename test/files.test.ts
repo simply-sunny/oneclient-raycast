@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fit, madeFor } from "../src/compat";
 import { getDownloads, readDownload, sameRelease } from "../src/downloads";
@@ -147,4 +148,9 @@ test("a modpack lists its mods from Modrinth, without the ones for servers", asy
     projects: ["AAA"],
   });
   await assert.rejects(readPack(save("other.mrpack", zip({ "a.txt": "" }))), /not a Modrinth modpack/);
+});
+
+test("the store description fits in a search result", () => {
+  const { description } = JSON.parse(readFileSync("package.json", "utf8")) as { description: string };
+  assert.ok(description.length >= 50 && description.length <= 155, `${description.length} characters`);
 });
