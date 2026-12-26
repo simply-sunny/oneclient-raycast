@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const raycast = {
-  preferences: { confirmStop: true, updateMods: false } as Record<string, unknown>,
+  preferences: { skipConfirm: false, updateMods: false } as Record<string, unknown>,
   answer: true,
   asked: [] as { title: string; message?: string }[],
+  copied: [] as unknown[],
   toasts: [] as { title: string; message?: string; style?: string }[],
 };
 
@@ -41,7 +42,10 @@ export async function showToast(options: { title: string; message?: string }) {
 }
 export const showHUD = async (title: string) => showToast({ title });
 export const [open, openExtensionPreferences, launchCommand, useNavigation] = Array(4).fill(async () => {});
-export const Clipboard = { copy: async () => {}, readText: async () => undefined };
+export const Clipboard = {
+  copy: async (content: unknown) => void raycast.copied.push(content),
+  readText: async () => undefined,
+};
 const stored = new Map<string, string>();
 export const LocalStorage = {
   getItem: async (key: string) => stored.get(key),

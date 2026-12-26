@@ -12,8 +12,9 @@ import { install, Job, warnings } from "../src/installer";
 import { getInstances, Instance } from "../src/instances";
 import { Kind } from "../src/jar";
 import { lastPlayer, launch, offerRestart, relaunch } from "../src/launch";
+import { parseLink } from "../src/links";
 import { getLogs } from "../src/logs";
-import { addPackage, conflicts, Content, getContent, remove, replace, turnOff, turnOn } from "../src/packages";
+import { addPackage, conflicts, Content, getContent, remove, replace, swap, turnOff, turnOn } from "../src/packages";
 import { fetchPack, getPackMods, readPack } from "../src/packs";
 import { databasePath, gameDir } from "../src/paths";
 import { searchProjects } from "../src/projects";
@@ -218,7 +219,7 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
         [two.id],
       );
       const asked = raycast.asked.length;
-      raycast.preferences.confirmStop = false;
+      raycast.preferences.skipConfirm = true;
       await stop((await getRunning())[0]);
       assert.equal(raycast.asked.length, asked);
       assert.deepEqual(await getRunning(), []);
@@ -330,6 +331,29 @@ esac
     const on = (await named("zoomify", two)).filter((c) => c.enabled);
     assert.equal(on.length, 1);
     assert.notEqual(on[0].hash, local.hash);
+  });
+
+  await t.test("a pasted project takes the place of what it replaces", async () => {
+    await install(job(await mod("gamma", "1.0.0"), two), await getContent([two]));
+    const [gamma] = await named("gamma", two);
+    await swap(gamma, "https://modrinth.com/mod/modmenu");
+    assert.deepEqual([await versionsOn("gamma", two), (await versionsOn("modmenu", two)).length], [[], 1]);
+    const [modmenu] = (await named("modmenu", two)).filter((c) => c.enabled);
+    await assert.rejects(swap(modmenu, "https://modrinth.com/mod/modmenu"), /already installed/);
+    assert.equal((await versionsOn("modmenu", two)).length, 1);
+
+    const packs = async () => (await getContent([one])).filter((c) => c.kind === "datapack");
+    const [old] = await packs();
+    await swap(old, "https://modrinth.com/datapack/terralith");
+    const now = await packs();
+    assert.equal(now.length, 1);
+    assert.match(now[0].file, /terralith/i);
+  });
+
+  await t.test("a link to one version of a modpack opens that version", async () => {
+    const link = parseLink("https://modrinth.com/modpack/fabulously-optimized/version/o14ppx2f");
+    assert.ok(link?.type === "page");
+    assert.equal((await fetchPack(link.name, link.version)).version.id, "o14ppx2f");
   });
 
   await t.test("adds what fits from a modpack, and says what does not", async () => {

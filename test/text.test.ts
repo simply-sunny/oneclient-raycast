@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { copyRedacted } from "../src/copy";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { parseLink } from "../src/links";
 import { safeMarkdown } from "../src/markdown";
 import { bestFirst } from "../src/projects";
 import { countStats, duration } from "../src/stats";
+import { raycast } from "./raycast-api";
 
 test("names with brackets do not turn into formulas", () => {
   assert.doesNotMatch(safeMarkdown("Zoomify (Zoom) [EMF]"), /[\\()[\]]/);
@@ -31,6 +33,24 @@ test("search puts the name you typed first, then the most downloaded", () => {
     "Just Enough Items",
     "JEI Addon",
   ]);
+});
+
+test("a log can be copied without the CLI, after a warning if a name may stay in it", async () => {
+  raycast.preferences.cli = "/nowhere";
+  const copy = (name: boolean) => copyRedacted("line", async () => "hello", { name, computer: false });
+  try {
+    await copy(true);
+    assert.deepEqual([raycast.copied, raycast.asked.length], [["hello"], 0]);
+    raycast.answer = false;
+    await copy(false);
+    assert.deepEqual([raycast.copied.length, raycast.asked.length], [1, 1]);
+    raycast.answer = true;
+    await copy(false);
+    assert.equal(raycast.copied.length, 2);
+    assert.doesNotMatch(raycast.toasts.at(-1)!.title, /without your (player )?name/);
+  } finally {
+    delete raycast.preferences.cli;
+  }
 });
 
 test("links", () => {
