@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { crc32, deflateRawSync } from "node:zlib";
 import { fit, madeFor } from "../src/compat";
 import { getDownloads, readDownload, sameRelease } from "../src/downloads";
 import { readContents } from "../src/jar";
@@ -102,6 +103,37 @@ test("a small file can't freeze the reader or fill the memory", async () => {
   const huge = zip({ "fabric.mod.json": JSON.stringify({ id: "huge", name: " ".repeat(17 * 1024 * 1024) }) });
   const contents = await readContents(save("huge.jar", huge));
   assert.deepEqual([contents.ids, contents.problem], [[], "Its mod information can't be read"]);
+});
+
+test("a file is checked in small pieces, however big it says it is", async () => {
+  const part = Buffer.alloc(64 * 1024 * 1024);
+  const [packed, parts] = [deflateRawSync(part, { finishFlush: 2 }), 8];
+  const data = Buffer.concat([...Array<Buffer>(parts).fill(packed), deflateRawSync(Buffer.alloc(0))]);
+  let crc = 0;
+  for (let i = 0; i < parts; i++) crc = crc32(part, crc);
+  const bomb = (size: number) => {
+    const file = zip({ "a.bin": data.toString("latin1") }, "latin1");
+    const list = file.lastIndexOf("PK\x01\x02", undefined, "latin1");
+    file.writeUInt16LE(8, list + 10);
+    file.writeUInt32LE(crc, list + 16);
+    file.writeUInt32LE(size, list + 24);
+    return file;
+  };
+  const verify = (name: string, file: Buffer) => withZip(save(name, file), (z) => z.verify());
+  let most = 0;
+  const before = process.memoryUsage().arrayBuffers;
+  const timer = setInterval(() => (most = Math.max(most, process.memoryUsage().arrayBuffers - before)), 5);
+  try {
+    await verify("big.zip", bomb(part.length * parts));
+    await assert.rejects(verify("lies.zip", bomb(1000)), /damaged/);
+  } finally {
+    clearInterval(timer);
+  }
+  assert.ok(most < 128 * 1024 * 1024, `${most} bytes at once`);
+  const three = zip({ a: "", b: "", c: "" });
+  for (let at = three.indexOf("PK\x01\x02", 0, "latin1"); at >= 0; at = three.indexOf("PK\x01\x02", at + 1, "latin1"))
+    three.writeUInt32LE(0xf0000000, at + 24);
+  await assert.rejects(verify("endless.zip", three), /too large/);
 });
 
 test("downloads leave out broken files and copies, and group a release", async () => {

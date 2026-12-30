@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { copyRedacted, uploadLog } from "../src/copy";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
-import { parseLink } from "../src/links";
+import { looksLikeLink, parseLink } from "../src/links";
 import { safeMarkdown } from "../src/markdown";
-import { bestFirst } from "../src/projects";
+import { bestFirst, searchProjects } from "../src/projects";
+import { redact } from "../src/redact";
 import { countStats, duration } from "../src/stats";
 import { raycast } from "./raycast-api";
 
@@ -82,6 +83,40 @@ test("links", () => {
   assert.equal(type("http://example.com/x.jar"), undefined);
   assert.equal(type("file:///etc/x.jar"), undefined);
   assert.equal(type("sodium"), undefined);
+});
+
+test("a link that can't be used is never sent as a search", async () => {
+  const links = [
+    "https://github.com/a/private/actions?token=abc",
+    "http://example.com/x.jar",
+    "look at https://example.com/x",
+    "example.com/files?key=abc",
+    "localhost:3000/x?token=abc",
+    "10.0.0.1:8080/x",
+    "www.example.com",
+    "file:///Users/me/x.jar",
+  ];
+  raycast.preferences.cli = "/nowhere";
+  try {
+    for (const link of links) {
+      assert.ok(looksLikeLink(link), link);
+      for (const provider of ["modrinth", "curseforge"] as const) {
+        assert.deepEqual(await searchProjects(provider, link), []);
+      }
+    }
+    await assert.rejects(searchProjects("modrinth", "sodium"), /CLI/);
+  } finally {
+    delete raycast.preferences.cli;
+  }
+  for (const words of ["sodium", "Create: Steam 'n' Rails", "Mr. Crayfish", "fabric 1.21.1/1.21.4", "and/or"])
+    assert.ok(!looksLikeLink(words), words);
+});
+
+test("a log hides a player who is no longer signed in", () => {
+  const id = "0123456789abcdef0123456789abcdef";
+  const log = `--username, OldName, --uuid, ${id}\n<OldName> hi\nUUID of player OldName is ${id}`;
+  assert.doesNotMatch(redact(log, [], {}, []), /OldName|0123/);
+  assert.match(redact(log, [], { name: true }, []), /<OldName> hi/);
 });
 
 const HELP = `Do a thing to a cluster

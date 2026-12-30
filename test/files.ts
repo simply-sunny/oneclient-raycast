@@ -5,12 +5,12 @@ import { crc32 } from "node:zlib";
 
 export const folder = mkdtempSync(join(tmpdir(), "oneclient test "));
 
-export function zip(files: Record<string, string>) {
+export function zip(files: Record<string, string>, encoding: BufferEncoding = "utf8") {
   const parts: Buffer[] = [];
   const list: Buffer[] = [];
   let offset = 0;
   for (const [name, text] of Object.entries(files)) {
-    const [path, data] = [Buffer.from(name), Buffer.from(text)];
+    const [path, data] = [Buffer.from(name), Buffer.from(text, encoding)];
     const sizes = Buffer.alloc(16);
     sizes.writeUInt32LE(crc32(data), 0);
     sizes.writeUInt32LE(data.length, 4);

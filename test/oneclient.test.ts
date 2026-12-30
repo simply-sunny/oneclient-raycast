@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { before, test } from "node:test";
 import { oneclient } from "../src/cli";
@@ -11,15 +11,15 @@ import { findClash, runInstall } from "../src/install-form";
 import { install, Job, warnings } from "../src/installer";
 import { getInstances, Instance } from "../src/instances";
 import { Kind } from "../src/jar";
-import { lastPlayer, launch, offerRestart, relaunch } from "../src/launch";
+import { cancelLaunch, lastPlayer, launch, offerRestart, relaunch } from "../src/launch";
 import { parseLink } from "../src/links";
 import { getLogs } from "../src/logs";
 import { addPackage, conflicts, Content, getContent, remove, replace, swap, turnOff, turnOn } from "../src/packages";
-import { fetchPack, getPackMods, readPack } from "../src/packs";
+import { fetchPack, getPackMods } from "../src/packs";
 import { databasePath, gameDir } from "../src/paths";
 import { searchProjects } from "../src/projects";
 import { fabric, save, zip } from "./files";
-import { raycast } from "./raycast-api";
+import { environment, raycast, stored } from "./raycast-api";
 
 const enabled = !!process.env.ONECLIENT_TEST_HOME;
 const run = `t${Date.now()}`;
@@ -178,16 +178,16 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.ok(builds.every((b) => !existsSync(b.path)));
   });
 
-  await t.test("replacing keeps only the last old build", async () => {
+  await t.test("replacing leaves every turned off build alone", async () => {
     await install(job(await mod(["pi", "rho"], "0.1.0"), two), await getContent([two]));
     const pair = (await named("pi", two))[0];
     await turnOff(pair, [pair.hash!]);
     for (const version of ["1.0.0", "2.0.0", "3.0.0"])
       await install(job(await mod("pi", version), two), await getContent([two]));
     const builds = (await named("pi", two)).map((c) => `${c.version} ${c.enabled ? "on" : "off"}`);
-    assert.deepEqual(builds.sort(), ["0.1.0 off", "2.0.0 off", "3.0.0 on"]);
+    assert.deepEqual(builds.sort(), ["0.1.0 off", "1.0.0 off", "2.0.0 off", "3.0.0 on"]);
     await install(job(await mod("pi", "2.0.0"), two), await getContent([two]));
-    assert.deepEqual((await named("pi", two)).map((c) => c.version).sort(), ["0.1.0", "2.0.0", "3.0.0"]);
+    assert.deepEqual((await named("pi", two)).map((c) => c.version).sort(), ["0.1.0", "1.0.0", "2.0.0", "3.0.0"]);
     assert.deepEqual(await versionsOn("pi", two), ["2.0.0"]);
   });
 
@@ -232,21 +232,28 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     const calls = join(process.env.HOME!, `${run} calls`);
     const pid = join(process.env.HOME!, `${run} pid`);
     const fake = join(process.env.HOME!, `${run} cli`);
+    const usual = join(process.env.HOME!, `${run} default`);
+    const broken = join(process.env.HOME!, `${run} broken`);
+    const [steve, alex] = [1, 2].map((n) => `00000000-0000-0000-0000-00000000000${n}`);
+    writeFileSync(usual, steve);
     writeFileSync(
       fake,
       `#!/bin/bash
 echo "$*" >> "${calls}"
 case "$*" in
-  "account list") printf 'Steve (default)  offline  00000000-0000-0000-0000-000000000001\\nAlex  offline  00000000-0000-0000-0000-000000000002\\n' ;;
-  ps) ;;
+  "account list")
+    printf 'Steve  offline  ${steve}\\nAlex  offline  ${alex}\\n' | sed "/$(cat "${usual}")/s/  offline/ (default)  offline/" ;;
+  "account use "*) printf %s "$3" > "${usual}" ;;
+  ps) [ ! -e "${broken}" ] ;;
   *outdated*) sleep 1 ;;
   *launch*)
     sleep 1
+    echo "played $2 as $(cat "${usual}")" >> "${calls}"
     sleep 60 >/dev/null 2>&1 &
-    echo $! > "${pid}"
+    echo $! > "${pid} $2"
     started=$(date -j -f "%a %b %d %T %Y" "$(LC_ALL=C ps -o lstart= -p $! | xargs)" +%s)
-    sqlite3 "${databasePath()}" "INSERT INTO game_sessions (cluster_id, started_at, ram_allocated_mb, pid, pid_started_at) VALUES (${one.id}, '$(date -u +%FT%T).$RANDOM+00:00', 1, $!, $started)" ;;
-  *stop*) kill $(cat "${pid}") ;;
+    sqlite3 "${databasePath()}" "INSERT INTO game_sessions (cluster_id, started_at, ram_allocated_mb, pid, pid_started_at) VALUES ($2, '$(date -u +%FT%T).$RANDOM+00:00', 1, $!, $started)" ;;
+  *stop*) kill $(cat "${pid} $2") ;;
 esac
 `,
       { mode: 0o755 },
@@ -265,8 +272,13 @@ esac
         return launch(one, { onStatus, signal: controller.signal }).then(() => seen);
       };
 
+      const [outdated] = (await getContent([one])).filter((c) => c.hash && c.enabled);
+      const update = `INSERT INTO browser_package_updates (cluster_id, hash, provider, project_id, installed_version_id, latest_version_id, latest_version_name, checked_at) VALUES (${one.id}, '${outdated.hash}', 0, 'p', 'a', 'b', '9', '')`;
+      execFileSync("sqlite3", [databasePath(), update]);
       assert.deepEqual(await start("Checking for updates"), ["Checking for updates", "Canceling"]);
-      assert.doesNotMatch(called(), /launch/);
+      await new Promise((done) => setTimeout(done, 1500));
+      assert.doesNotMatch(called(), /launch|package update/);
+      execFileSync("sqlite3", [databasePath(), "DELETE FROM browser_package_updates"]);
       assert.match(raycast.toasts.at(-1)!.title, /Canceled launching/);
 
       assert.equal((await start("Opening Minecraft")).at(-1), "Canceling");
@@ -294,8 +306,36 @@ esac
       await relaunch(one);
       const [next] = await getRunning();
       assert.ok(next && next.pid !== game.pid);
-      assert.match(called().trim(), /account \S+2$|account use \S+2\n.*launch --detach\naccount use \S+1$/);
+      assert.match(called(), /account \S+2$|account use \S+2\n.*launch --detach\n/m);
       await kill(next);
+
+      writeFileSync(broken, "");
+      await cancelLaunch(one);
+      assert.match(raycast.toasts.at(-1)!.title, /Could not stop/);
+      rmSync(broken);
+
+      const app = join(process.env.HOME!, "oneclient_app");
+      symlinkSync(process.execPath, app);
+      const open = spawn(app, ["-e", "setTimeout(() => {}, 60000)"]);
+      try {
+        const lock = join(environment.supportPath, "launching");
+        mkdirSync(lock);
+        utimesSync(lock, 0, 0);
+        writeFileSync(usual, alex);
+        stored.set("swapped-account", `${steve} ${alex}`);
+        writeFileSync(calls, "");
+        const player = { id: alex, name: "Alex", isDefault: false };
+        await Promise.all([launch(one, { account: player, update: false }), launch(two, { update: false })]);
+        const played = called().match(/^played .*$/gm)!;
+        assert.deepEqual(played.sort(), [`played ${one.id} as ${alex}`, `played ${two.id} as ${steve}`].sort());
+        assert.deepEqual(
+          [readFileSync(usual, "utf8"), stored.has("swapped-account"), existsSync(lock)],
+          [steve, false, false],
+        );
+        for (const running of await getRunning()) await kill(running);
+      } finally {
+        open.kill();
+      }
     } finally {
       delete raycast.preferences.cli;
       raycast.preferences.updateMods = false;
@@ -369,9 +409,8 @@ esac
   });
 
   await t.test("adds what fits from a modpack, and says what does not", async () => {
-    const { path, version } = await fetchPack("fabulously-optimized");
+    const { pack, version } = await fetchPack("fabulously-optimized");
     assert.equal(version.version_type, "release");
-    const pack = await readPack(path);
     assert.equal(pack.loader, "fabric");
     const mods = await getPackMods(pack.projects);
     assert.ok(mods.length > 20 && mods.some((m) => m.title === "Sodium"), `${mods.length}`);

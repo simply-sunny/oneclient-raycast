@@ -46,7 +46,7 @@ export const Clipboard = {
   copy: async (content: unknown) => void raycast.copied.push(content),
   readText: async () => undefined,
 };
-const stored = new Map<string, string>();
+export const stored = new Map<string, string>();
 export const LocalStorage = {
   getItem: async (key: string) => stored.get(key),
   setItem: async (key: string, value: string) => void stored.set(key, value),
