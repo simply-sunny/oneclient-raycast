@@ -60,12 +60,15 @@ test("a log is only uploaded without the CLI after a warning", async (t) => {
   const read = async () => "hello";
   try {
     raycast.answer = false;
-    assert.deepEqual([await uploadLog(read), post.mock.callCount()], [false, 0]);
+    assert.deepEqual([await uploadLog("a.log", read), post.mock.callCount()], [false, 0]);
     raycast.answer = true;
-    assert.deepEqual([await uploadLog(read), post.mock.callCount()], [true, 1]);
+    assert.deepEqual([await uploadLog("a.log", read), post.mock.callCount()], [true, 1]);
     assert.equal(raycast.copied.at(-1), "https://mclo.gs/x");
-    assert.deepEqual(await Promise.all([uploadLog(read), uploadLog(read)]), [true, false]);
+    assert.deepEqual(await Promise.all([uploadLog("a.log", read), uploadLog("a.log", read)]), [true, false]);
+    assert.equal(raycast.toasts.at(-1)!.shown, 1);
     assert.equal(post.mock.callCount(), 2);
+    assert.deepEqual(await Promise.all([uploadLog("a.log", read), uploadLog("b.log", read)]), [true, true]);
+    assert.equal(post.mock.callCount(), 4);
   } finally {
     raycast.answer = true;
     delete raycast.preferences.cli;

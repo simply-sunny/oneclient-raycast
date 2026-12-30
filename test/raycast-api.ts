@@ -7,7 +7,7 @@ export const raycast = {
   answer: true,
   asked: [] as { title: string; message?: string }[],
   copied: [] as unknown[],
-  toasts: [] as { title: string; message?: string; style?: string }[],
+  toasts: [] as { title: string; message?: string; style?: string; shown: number }[],
 };
 
 const names = new Proxy({}, { get: (_, key) => String(key) });
@@ -36,7 +36,7 @@ export async function confirmAlert(question: { title: string; message?: string }
   return raycast.answer;
 }
 export async function showToast(options: { title: string; message?: string }) {
-  const toast = { ...options, hide: async () => {} };
+  const toast = { ...options, shown: 0, hide: async () => {}, show: async () => void toast.shown++ };
   raycast.toasts.push(toast);
   return toast;
 }
