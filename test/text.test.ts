@@ -130,6 +130,44 @@ test("a log hides a player who is no longer signed in", () => {
   assert.match(redact(log, [], { name: true }, []), /<OldName> hi/);
 });
 
+test("a log hides every kind of sign-in secret", () => {
+  const secrets = [
+    "Authorization: Bearer S3CRET.opaque/a+b==",
+    "authorization=[Bearer S3CRET]",
+    "Authorization: XBL3.0 x=S3CRET;S3CRET",
+    '{"Authorization":"Basic S3CRET=="}',
+    "sent with bearer S3CRET",
+    '{"access_token":"S3CRET","refresh_token" : "a\\"S3CRET", "expires_in":3600}',
+    String.raw`body {\"access_token\":\"S3CRET\",\"x\":1}`,
+    "accessToken='S3CRET S3CRET'",
+    "id_token=S3CRET&state=1",
+    "GET https://example.com/cb?code=S3CRET&key=S3CRET",
+    '"client_secret": "S3CRET',
+    "password: S3CRET",
+    "Set-Cookie: session=S3CRET; Path=/; id=S3CRET",
+    'Cookie: a="S3CRET"; b=S3CRET',
+    "https://me:S3CRET@example.com/x",
+    "--accessToken, S3CRET, --version, 1.21",
+    "--accessToken=S3CRET",
+    "(Session ID is token:S3CRET:S3CRET)",
+  ];
+  for (const line of secrets) {
+    const safe = redact(line, [], {}, []);
+    assert.doesNotMatch(safe, /S3CRET/, safe);
+    assert.match(safe, /\[censored\]/);
+  }
+  const plain = [
+    '{"expires_in":3600,"token_type":"Bearer"}',
+    "[12:00:01] [Render thread/INFO]: Loaded 12 tokens, tokenizer ready",
+    "at net.minecraft.class_310.method_1514(class_310.java:888) ~[client.jar:?]",
+    "Downloading https://cdn.modrinth.com/data/a/x.jar?v=1",
+  ];
+  for (const line of plain) assert.equal(redact(line, [], {}, []), line);
+  const started = Date.now();
+  redact(`${"a-token".repeat(300_000)}\n${"\\".repeat(200_000)}`, [], {}, []);
+  assert.ok(Date.now() - started < 2000);
+});
+
 const HELP = `Do a thing to a cluster
 
 Usage: oneclient cluster <CLUSTER> thing [OPTIONS] --version <MC_VERSION> <NAME>

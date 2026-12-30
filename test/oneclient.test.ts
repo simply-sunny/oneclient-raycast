@@ -8,7 +8,7 @@ import { getCommands } from "../src/commands";
 import { readDownload } from "../src/downloads";
 import { getRunning, kill, stop } from "../src/games";
 import { findClash, runInstall } from "../src/install-form";
-import { install, Job, warnings } from "../src/installer";
+import { confirmInstall, install, Job, warnings } from "../src/installer";
 import { getInstances, Instance } from "../src/instances";
 import { Kind } from "../src/jar";
 import { cancelLaunch, lastPlayer, launch, offerRestart, relaunch } from "../src/launch";
@@ -16,7 +16,7 @@ import { parseLink } from "../src/links";
 import { getLogs } from "../src/logs";
 import { addPackage, conflicts, Content, getContent, remove, replace, swap, turnOff, turnOn } from "../src/packages";
 import { fetchPack, getPackMods } from "../src/packs";
-import { databasePath, gameDir } from "../src/paths";
+import { databasePath, gameDir, instanceDir } from "../src/paths";
 import { searchProjects } from "../src/projects";
 import { fabric, save, zip } from "./files";
 import { environment, raycast, stored } from "./raycast-api";
@@ -162,6 +162,48 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.match(raycast.asked.at(-1)!.title, new RegExp(`Mod epsilon 1.0.0 from ${run} two`));
     assert.equal((await named("epsilon", two)).length, 0);
     assert.equal((await named("epsilon")).length, 1);
+  });
+
+  await t.test("something turned on since the list was read is not deleted", async () => {
+    for (const id of ["tau", "phi"]) await install(job(await mod(id, "1.0.0"), two), await getContent([two]));
+    for (const id of ["tau", "phi"]) await turnOff((await named(id, two))[0], [(await named(id, two))[0].hash!]);
+    const off = [...(await named("tau", two)), ...(await named("phi", two))];
+    assert.ok(off.every((c) => !c.enabled));
+    await turnOn(off[1], await getContent([two]));
+    await assert.rejects(remove(off, "2 turned off items"), /phi was turned on/);
+    assert.deepEqual([(await named("tau", two)).length, await versionsOn("phi", two)], [1, ["1.0.0"]]);
+    await remove([...(await named("tau", two)), ...(await named("phi", two))], "both");
+    assert.deepEqual([...(await named("tau", two)), ...(await named("phi", two))], []);
+  });
+
+  await t.test("deleting from a shared folder names every instance that uses it", async () => {
+    for (const name of [`${run} three`, `${run} four`])
+      await oneclient("clusters", "create", "--version", "1.21.5", "--loader", "fabric", name);
+    execFileSync("sqlite3", [
+      databasePath(),
+      `UPDATE clusters SET kind = 0 WHERE name IN ('${run} three', '${run} four')`,
+    ]);
+    const all = await getInstances();
+    const [three, four] = ["three", "four"].map((n) => all.find((i) => i.name === `${run} ${n}`)!);
+    for (const { folder_name } of [three, four])
+      rmSync(join(instanceDir(folder_name), ".dedicated_directory"), { force: true });
+    const world = join(gameDir(three.folder_name, three.kind), "saves", `${run} world`);
+    assert.equal(gameDir(three.folder_name, three.kind), gameDir(four.folder_name, four.kind));
+    mkdirSync(join(world, "datapacks"), { recursive: true });
+    writeFileSync(join(world, "level.dat"), "");
+    const pack = await readDownload(save("shared.zip", zip({ "pack.mcmeta": "{}", "data/a": "1" })));
+    writeFileSync(join(world, "datapacks", "shared.zip"), "");
+    const mine = (await getContent([three])).filter((c) => c.world === `${run} world`);
+    raycast.answer = false;
+    for (const content of mine) {
+      assert.equal(await remove([content]), false);
+      assert.match(raycast.asked.at(-1)!.message!, new RegExp(`lose it too: .*${run} four`));
+      assert.doesNotMatch(raycast.asked.at(-1)!.message!, new RegExp(`${run} (one|two|three)`));
+    }
+    assert.equal(mine.length, 2);
+    await confirmInstall([job(pack, three, { kind: "datapack", world: `${run} world` })], mine);
+    assert.match(raycast.asked.at(-1)!.message!, new RegExp(`lose it too: .*${run} four`));
+    raycast.answer = true;
   });
 
   await t.test("deletes every build of a mod at once, and nothing else", async () => {
