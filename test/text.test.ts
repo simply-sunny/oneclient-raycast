@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
+import { environment } from "@raycast/api";
 import { copyRedacted, uploadLog } from "../src/copy";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { looksLikeLink, parseLink } from "../src/links";
+import { tail } from "../src/logs";
 import { safeMarkdown } from "../src/markdown";
 import { bestFirst, searchProjects } from "../src/projects";
 import { redact } from "../src/redact";
 import { countStats, duration } from "../src/stats";
+import { inTurn } from "../src/turn";
 import { raycast } from "./raycast-api";
 
 test("names with brackets do not turn into formulas", () => {
@@ -221,4 +227,34 @@ test("stats count like OneClient does", () => {
   const short = countStats(sessions, 3, new Date(2026, 5, 6, 12));
   assert.deepEqual([short.total, short.sessions, short.longest, short.bestStreak], [12600, 1, 5400, 3]);
   assert.deepEqual([59, 960, 47400, 194400].map(duration), ["0m", "16m", "13h 10m", "2d 6h"]);
+});
+
+test("only one waiter takes over a lock that was left behind", async () => {
+  const lock = join(environment.supportPath, "launching");
+  for (let round = 0; round < 20; round++) {
+    mkdirSync(lock);
+    utimesSync(lock, 0, 0);
+    let [inside, most, done] = [0, 0, 0];
+    const work = async () => {
+      most = Math.max(most, ++inside);
+      await new Promise((next) => setTimeout(next, 5));
+      inside--;
+      done++;
+    };
+    await Promise.all(Array.from({ length: 4 }, () => inTurn(work, () => {})));
+    assert.deepEqual([most, done, existsSync(lock)], [1, 4, false]);
+  }
+});
+
+test("an old log that is gone or cut off is an error, not a crash", async () => {
+  await assert.rejects(tail("/nowhere/old.log.gz"), /ENOENT/);
+  const cut = join(environment.supportPath, "cut.log.gz");
+  const whole = gzipSync("one\ntwo\n");
+  writeFileSync(cut, whole);
+  assert.deepEqual(
+    (await tail(cut)).map((line) => line.text),
+    ["one", "two"],
+  );
+  writeFileSync(cut, whole.subarray(0, -6));
+  await assert.rejects(tail(cut));
 });

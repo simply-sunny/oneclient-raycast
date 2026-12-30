@@ -333,6 +333,39 @@ esac
           [steve, false, false],
         );
         for (const running of await getRunning()) await kill(running);
+
+        writeFileSync(calls, "");
+        const pause = () => new Promise((done) => setTimeout(done, 200));
+        const again = (signal?: AbortSignal) => launch(one, { account: player, update: false, signal });
+        const shown = raycast.toasts.length;
+        const queuedCancel = new AbortController();
+        const first = again();
+        await pause();
+        const queued = again(queuedCancel.signal);
+        await pause();
+        const twice = again();
+        queuedCancel.abort();
+        await Promise.all([first, queued, twice]);
+        assert.equal(called().match(/^played/gm)!.length, 1);
+        assert.doesNotMatch(called(), /stop/);
+        const titles = raycast.toasts.slice(shown).map((toast) => toast.title);
+        assert.equal(titles.filter((title) => /Canceled launching/.test(title)).length, 1);
+        assert.equal(titles.filter((title) => /already running/.test(title)).length, 1);
+        for (const running of await getRunning()) await kill(running);
+
+        writeFileSync(calls, "");
+        const firstCancel = new AbortController();
+        const dropped = again(firstCancel.signal);
+        await pause();
+        const kept = again();
+        await pause();
+        firstCancel.abort();
+        await Promise.all([dropped, kept]);
+        assert.equal(called().match(/^played/gm)!.length, 2);
+        assert.equal(called().match(/stop/g)!.length, 1);
+        assert.equal((await getRunning()).length, 1);
+        for (const running of await getRunning()) await kill(running);
+        assert.deepEqual(await getRunning(), []);
       } finally {
         open.kill();
       }
