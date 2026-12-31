@@ -152,6 +152,29 @@ test("a log hides every kind of sign-in secret", () => {
     "--password S3CRET --proxyPass S3CRET",
     "https://example.com/a.jar?X-Amz-Credential=S3CRET&X-Amz-Signature=S3CRET",
     "(Session ID is token:S3CRET:S3CRET)",
+    '{\n  "refresh_token":\n    "S3CRET",\n  "x": 1\n}',
+    '{\r\n  "refresh_token"\r\n:\r\n"S3CRET"}',
+    String.raw`{\"refresh_token\":\n  \"S3CRET\"}`,
+    '{"tokens":["S3CRET","S3CRET"]}',
+    '{"tokens": [\n  "S3CRET",\n  "S3CRET"\n]}',
+    '{"token":{"value":"S3CRET"}}',
+    '{"tokens":[{"v":"S3CRET"},{"v":"S3CRET"}]}',
+    '{"token": {\n  "a": {"b": "}"},\n  "value": "S3CRET"\n}}',
+    String.raw`{\"tokens\":[{\"v\":\"S3CRET\"},{\"v\":\"S3CRET\"}]}`,
+    "tokens=[S3CRET, S3CRET]",
+    "body=%7B%22token%22%3A%20%22S3CRET%22%7D",
+    "to=https%253A%252F%252Fexample.com%253Fsig%253DS3CRET",
+    '{"Authorization":\n  "Basic S3CRET"}',
+    '{"Set-Cookie": [\n  "a=S3CRET; Path=/",\n  "b=S3CRET"\n]}',
+    '{"sessionId":"S3CRET","device_code":"S3CRET","RpsTicket":"d=S3CRET"}',
+    "https://example.com/a?X-Amz-Security-Token=S3CRET&sig=S3CRET&Signature=S3CRET&X-Goog-Signature=S3CRET",
+    "https://example.com/a?v=1&amp;X-Amz-Signature=S3CRET&amp;sig=S3CRET",
+    String.raw`{"url":"https://example.com/a?v\u003d1\u0026sig\u003dS3CRET\u0026X-Amz-Signature\u003dS3CRET"}`,
+    "to=https%3A%2F%2Fexample.com%2Fa%3Fv%3D1%26sig%3DS3CRET%26X-Amz-Signature%3DS3CRET",
+    '{"X-Amz-Signature":\n"S3CRET","x-amz-security-token":"S3CRET"}',
+    "https://cdn.discordapp.com/a.png?ex=1&is=2&hm=S3CRET&",
+    '"private_key":"-----BEGIN RSA PRIVATE KEY-----\\nS3CRET"',
+    "-----BEGIN PRIVATE KEY-----\nS3CRET\nS3CRET\n-----END PRIVATE KEY-----",
   ];
   for (const line of secrets) {
     const safe = redact(line, [], {}, []);
@@ -163,10 +186,18 @@ test("a log hides every kind of sign-in secret", () => {
     "[12:00:01] [Render thread/INFO]: Loaded 12 tokens, tokenizer ready",
     "at net.minecraft.class_310.method_1514(class_310.java:888) ~[client.jar:?]",
     "Downloading https://cdn.modrinth.com/data/a/x.jar?v=1",
+    "Unexpected token:\n[12:00:01] [main/INFO]: Loaded",
   ];
   for (const line of plain) assert.equal(redact(line, [], {}, []), line);
+  const trace = "\n\tat a.b(C.java:1)\n[12:00:01] [main/INFO]: Loaded";
+  for (const line of ["Unexpected token: [", "Unexpected token: {"])
+    assert.ok(redact(line + trace, [], {}, []).endsWith(trace));
+  assert.equal(redact('{"tokens":["S3CRET"],"x":1}' + trace, [], {}, []), '{"tokens":[censored],"x":1}' + trace);
   const started = Date.now();
   redact(`${"a-token".repeat(300_000)}\n${"\\".repeat(200_000)}`, [], {}, []);
+  for (const part of ['"token":[', '"token":"', "token\\", '"token" ', "&key", "x-amz-", "-", '"token":{'])
+    redact(part.repeat(20_000), [], {}, []);
+  redact(`"token${"\\".repeat(200_000)}"token"${" ".repeat(200_000)}`, [], {}, []);
   assert.ok(Date.now() - started < 2000);
 });
 

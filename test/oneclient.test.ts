@@ -1,15 +1,25 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { before, test } from "node:test";
-import { oneclient } from "../src/cli";
+import { cliPath, oneclient } from "../src/cli";
 import { getCommands } from "../src/commands";
 import { readDownload } from "../src/downloads";
 import { getRunning, kill, stop } from "../src/games";
 import { findClash, runInstall } from "../src/install-form";
 import { confirmInstall, install, Job, warnings } from "../src/installer";
-import { getInstances, Instance } from "../src/instances";
+import { createInstance, getInstances, Instance } from "../src/instances";
 import { Kind } from "../src/jar";
 import { cancelLaunch, lastPlayer, launch, offerRestart, relaunch } from "../src/launch";
 import { parseLink } from "../src/links";
@@ -42,6 +52,19 @@ const activeFiles = (id: string, instance = one) =>
   execFileSync("ls", [join(gameDir(instance.folder_name, instance.kind), "mods")], { encoding: "utf8" })
     .split("\n")
     .filter((f) => f.includes(id));
+
+async function withCli(script: string, work: () => Promise<unknown>) {
+  const cli = join(environment.supportPath, `cli ${Date.now()}`);
+  writeFileSync(cli, `#!/bin/bash\nreal='${cliPath()}'\nonce='${cli}.once'\n${script}\nexec "$real" "$@"\n`);
+  chmodSync(cli, 0o755);
+  raycast.preferences.cli = cli;
+  try {
+    await work();
+  } finally {
+    delete raycast.preferences.cli;
+  }
+}
+const BUSY = "echo 'error: another terminal is running a OneClient command, try again' >&2; exit 1";
 
 test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => {
   before(async () => {
@@ -176,6 +199,46 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.deepEqual([...(await named("tau", two)), ...(await named("phi", two))], []);
   });
 
+  await t.test("something turned on while the CLI is busy is not deleted", async () => {
+    await install(job(await mod("psi", "1.0.0"), two), await getContent([two]));
+    const [on] = await named("psi", two);
+    await turnOff(on, [on.hash!]);
+    const off = await named("psi", two);
+    const turnOnFirst = `"$real" cluster ${two.id} package enable ${on.hash} > /dev/null`;
+    await withCli(`if [ ! -e "$once" ]; then touch "$once"; ${turnOnFirst}; ${BUSY}; fi`, () =>
+      assert.rejects(remove(off), /psi was turned on/),
+    );
+    assert.deepEqual(await versionsOn("psi", two), ["1.0.0"]);
+    await withCli(`if [ ! -e "$once" ]; then touch "$once"; ${BUSY}; fi`, async () => remove(await named("psi", two)));
+    assert.deepEqual(await named("psi", two), []);
+  });
+
+  await t.test("asks again when more instances would lose a mod than it said", async () => {
+    await install(job(await mod("omega", "1.0.0"), two), await getContent([two]));
+    const shared = (count: number) => `echo 'error: shared by ${count} clusters. Run again with --yes' >&2; exit 1`;
+    const asked = raycast.asked.length;
+    await withCli(
+      `if [[ "$*" != *--yes* ]]; then
+         echo x >> "$once"
+         if [ "$(wc -l < "$once")" -eq 1 ]; then ${shared(2)}; else ${shared(3)}; fi
+       fi`,
+      async () => remove(await named("omega", two)),
+    );
+    assert.deepEqual(
+      raycast.asked.slice(asked + 1).map((q) => q.message),
+      ["shared by 2 clusters.", "shared by 3 clusters."],
+    );
+    assert.deepEqual(await named("omega", two), []);
+  });
+
+  await t.test("a new instance is the one OneClient made", async () => {
+    const made = await createInstance(`Pack #${one.id}`, "1.21.5", "fabric");
+    assert.deepEqual([made.name, made.id === one.id], [`Pack #${one.id}`, false]);
+    const long = await createInstance("🔥 A Modpack with a Long Name \\", "1.21.5", "fabric");
+    assert.equal(long.name, "A Modpack with a Lon");
+    assert.equal((await createInstance("🔥", "1.21.5", "fabric")).name, "Modpack");
+  });
+
   await t.test("deleting from a shared folder names every instance that uses it", async () => {
     for (const name of [`${run} three`, `${run} four`])
       await oneclient("clusters", "create", "--version", "1.21.5", "--loader", "fabric", name);
@@ -203,7 +266,15 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.equal(mine.length, 2);
     await confirmInstall([job(pack, three, { kind: "datapack", world: `${run} world` })], mine);
     assert.match(raycast.asked.at(-1)!.message!, new RegExp(`lose it too: .*${run} four`));
+    const shared = mine.find((c) => c.kind === "datapack")!;
+    const link = { url: "https://modrinth.com/datapack/terralith", kind: "datapack" as const };
+    assert.equal(await swap(shared, link), false);
+    assert.match(raycast.asked.at(-1)!.message!, new RegExp(`shared.zip moves .*lose it too: .*${run} four`));
+    assert.ok(existsSync(shared.path));
     raycast.answer = true;
+    const into = { kind: "datapack" as const, world: `${run} world` };
+    await assert.rejects(install(job(pack, three, into), []), /shared\.zip was added to .* in the meantime/);
+    assert.equal(readFileSync(shared.path).length, 0);
   });
 
   await t.test("deletes every build of a mod at once, and nothing else", async () => {
@@ -486,6 +557,14 @@ esac
     assert.equal(now.length, 1);
     assert.match(now[0].file, /terralith/i);
     await assert.rejects(swap(now[0], page("mod/terralith")), /already installed/);
+    assert.deepEqual(
+      (await packs()).map((c) => c.path),
+      [now[0].path],
+    );
+    const { size } = statSync(now[0].path);
+    writeFileSync(now[0].path, "older");
+    await swap(now[0], page("datapack/terralith"));
+    assert.deepEqual([(await packs()).length, statSync(now[0].path).size], [1, size]);
   });
 
   await t.test("a link to one version of a modpack opens that version", async () => {
