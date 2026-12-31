@@ -178,6 +178,7 @@ test("a modpack lists its mods from Modrinth, without the ones for servers", asy
     minecraft: "1.21.5",
     loader: "fabric",
     projects: ["AAA"],
+    elsewhere: 1,
   });
   await assert.rejects(readPack(save("other.mrpack", zip({ "a.txt": "" }))), /not a Modrinth modpack/);
 });

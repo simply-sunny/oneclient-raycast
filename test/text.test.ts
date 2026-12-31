@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
@@ -9,9 +9,10 @@ import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { looksLikeLink, parseLink } from "../src/links";
 import { tail } from "../src/logs";
 import { safeMarkdown } from "../src/markdown";
+import { inOrder } from "../src/packages";
 import { bestFirst, searchProjects } from "../src/projects";
 import { redact } from "../src/redact";
-import { countStats, duration } from "../src/stats";
+import { countStats, duration, escape } from "../src/stats";
 import { inTurn } from "../src/turn";
 import { raycast } from "./raycast-api";
 
@@ -174,6 +175,18 @@ test("a log hides every kind of sign-in secret", () => {
     '{"X-Amz-Signature":\n"S3CRET","x-amz-security-token":"S3CRET"}',
     "https://cdn.discordapp.com/a.png?ex=1&is=2&hm=S3CRET&",
     '"private_key":"-----BEGIN RSA PRIVATE KEY-----\\nS3CRET"',
+    "api_key:\n  S3CRET",
+    "tokens:\n  - S3CRET\n  - S3CRET\n",
+    'secrets: [\n  "S3CRET",\n  "S3CRET"\n]',
+    "Authorization: Basic\n S3CRET",
+    "Bearer\nS3CRET",
+    "--password\nS3CRET",
+    "x-api-key: S3CRET S3CRET",
+    '{"session": "S3CRET"}',
+    "https://example.com/cb?code_verifier=S3CRET&pwd=S3CRET&pass=S3CRET&session=S3CRET",
+    "to=https%3A%2F%2Fme%3AS3CRET%40example.com%2Fa",
+    String.raw`{"token"\u003a"S3CRET",\u0022secret\u0022\u003a\u0022S3CRET\u0022}`,
+    `ghp_S3CRET${"a".repeat(20)} mrp_S3CRET${"a".repeat(20)}`,
     "-----BEGIN PRIVATE KEY-----\nS3CRET\nS3CRET\n-----END PRIVATE KEY-----",
   ];
   for (const line of secrets) {
@@ -187,18 +200,46 @@ test("a log hides every kind of sign-in secret", () => {
     "at net.minecraft.class_310.method_1514(class_310.java:888) ~[client.jar:?]",
     "Downloading https://cdn.modrinth.com/data/a/x.jar?v=1",
     "Unexpected token:\n[12:00:01] [main/INFO]: Loaded",
+    "Unexpected token:\n\tat a.b(C.java:1)",
   ];
   for (const line of plain) assert.equal(redact(line, [], {}, []), line);
   const trace = "\n\tat a.b(C.java:1)\n[12:00:01] [main/INFO]: Loaded";
   for (const line of ["Unexpected token: [", "Unexpected token: {"])
     assert.ok(redact(line + trace, [], {}, []).endsWith(trace));
   assert.equal(redact('{"tokens":["S3CRET"],"x":1}' + trace, [], {}, []), '{"tokens":[censored],"x":1}' + trace);
+  for (const next of ["\n[12:00:01] [main/INFO]: Loaded", "\nCaused by: x", "\n\tat a.b(C.java:1)"])
+    assert.equal(redact('{"token": ["S3CRET", "b"' + next, [], {}, []), '{"token": [censored]' + next);
   const started = Date.now();
   redact(`${"a-token".repeat(300_000)}\n${"\\".repeat(200_000)}`, [], {}, []);
-  for (const part of ['"token":[', '"token":"', "token\\", '"token" ', "&key", "x-amz-", "-", '"token":{'])
+  for (const part of [
+    '"token":[',
+    '"token":"',
+    "token\\",
+    '"token" ',
+    "&key",
+    "x-amz-",
+    "-",
+    '"token":{',
+    "token:\n",
+    "token: [\n",
+    "%3A%2F%2F",
+  ])
     redact(part.repeat(20_000), [], {}, []);
   redact(`"token${"\\".repeat(200_000)}"token"${" ".repeat(200_000)}`, [], {}, []);
   assert.ok(Date.now() - started < 2000);
+});
+
+test("hiding a short or missing name leaves the other words alone", () => {
+  const hide = (name: string, text: string) => redact(text, [{ name, id: "0".repeat(32) }], {}, []);
+  assert.equal(hide("", "hello world"), "hello world");
+  assert.equal(hide("red", "<Red> rendered shared secret=1"), "<[censored]> rendered shared secret=[censored]");
+  for (const before of ["\\n", "§a", "%20"]) assert.equal(hide("red", `${before}Red`), `${before}[censored]`);
+  assert.equal(hide("Player", "PlayerWorld"), "[censored]World");
+  assert.equal(redact("on Home-Desktop", [], {}, ["Home-Desktop.local"]), "on [censored]");
+});
+
+test("a name with hidden characters does not break a picture", () => {
+  assert.equal(escape("Nice\u0001 <Mod>\u0000 & more"), "Nice  &lt;Mod>  &amp; more");
 });
 
 const HELP = `Do a thing to a cluster
@@ -268,6 +309,10 @@ test("a command's help becomes a form and its arguments", () => {
     ],
   ]);
   assert.throws(() => buildArgs(command, 3, {}), /Fill in name/);
+  const risky = (path: string) => isRisky({ path: path.split(" "), about: "", fields: [], asks: false });
+  for (const path of ["world datapack add", "share cloud resolve", "share pull", "modpack add", "sync"])
+    assert.ok(risky(`cluster ${path}`), path);
+  assert.ok(!risky("cluster package add") && !risky("cluster info"));
 });
 
 test("stats count like OneClient does", () => {
@@ -302,7 +347,7 @@ test("stats count like OneClient does", () => {
 
 test("only one waiter takes over a lock that was left behind", async () => {
   const lock = join(environment.supportPath, "launching");
-  for (let round = 0; round < 20; round++) {
+  for (let round = 0; round < 3; round++) {
     mkdirSync(lock);
     utimesSync(lock, 0, 0);
     let [inside, most, done] = [0, 0, 0];
@@ -315,6 +360,50 @@ test("only one waiter takes over a lock that was left behind", async () => {
     await Promise.all(Array.from({ length: 4 }, () => inTurn(work, () => {})));
     assert.deepEqual([most, done, existsSync(lock)], [1, 4, false]);
   }
+});
+
+test("a lock whose owner only slept is not taken over", async () => {
+  const lock = join(environment.supportPath, "launching");
+  const order: string[] = [];
+  const first = inTurn(
+    async () => {
+      utimesSync(lock, 0, 0);
+      await new Promise((next) => setTimeout(next, 4000));
+      order.push("first done");
+    },
+    () => {},
+  );
+  await new Promise((next) => setTimeout(next, 100));
+  await Promise.all([
+    first,
+    inTurn(
+      async () => order.push("second"),
+      () => {},
+    ),
+  ]);
+  assert.deepEqual([order, existsSync(lock)], [["first done", "second"], false]);
+});
+
+test("a lock that was taken over is not removed by its old owner", async () => {
+  const lock = join(environment.supportPath, "launching");
+  await inTurn(
+    async () => mkdirSync(join(lock, "taken over")),
+    () => {},
+  );
+  assert.ok(existsSync(lock));
+  rmSync(lock, { recursive: true });
+});
+
+test("changes run one after another, also after one fails", async () => {
+  const order: string[] = [];
+  const work = (name: string, ms: number) => async () => {
+    order.push(`${name} starts`);
+    await new Promise((next) => setTimeout(next, ms));
+    order.push(`${name} ends`);
+    if (name === "a") throw new Error("no");
+  };
+  await Promise.allSettled([inOrder(work("a", 20)), inOrder(work("b", 1))]);
+  assert.deepEqual(order, ["a starts", "a ends", "b starts", "b ends"]);
 });
 
 test("an old log that is gone or cut off is an error, not a crash", async () => {

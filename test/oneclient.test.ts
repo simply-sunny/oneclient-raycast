@@ -231,6 +231,18 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.deepEqual(await named("omega", two), []);
   });
 
+  await t.test("a link that can't turn the old mod off leaves things as they were", async () => {
+    await install(job(await mod("old", "1.0.0"), two), await getContent([two]));
+    const [old] = await named("old", two);
+    const fresh = await mod("fresh", "1.0.0");
+    await withCli(
+      `if [[ "$*" == *"package add"* ]]; then exec "$real" cluster ${two.id} package import --kind mod '${fresh.path}'; fi
+       if [[ "$*" == *"disable --force ${old.hash}"* ]]; then echo 'error: no' >&2; exit 1; fi`,
+      () => assert.rejects(swap(old, { url: "https://modrinth.com/mod/fresh", kind: "mod" }), /no/),
+    );
+    assert.deepEqual([await versionsOn("old", two), await versionsOn("fresh", two)], [["1.0.0"], []]);
+  });
+
   await t.test("a new instance is the one OneClient made", async () => {
     const made = await createInstance(`Pack #${one.id}`, "1.21.5", "fabric");
     assert.deepEqual([made.name, made.id === one.id], [`Pack #${one.id}`, false]);
@@ -272,6 +284,25 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.match(raycast.asked.at(-1)!.message!, new RegExp(`shared.zip moves .*lose it too: .*${run} four`));
     assert.ok(existsSync(shared.path));
     raycast.answer = true;
+    const other = join(world, "datapacks", "other.zip");
+    writeFileSync(other, "mine");
+    await withCli(`if [[ "$*" == *"package add"* ]]; then echo new > '${other}'; exit; fi`, () =>
+      assert.rejects(swap(shared, link), /other\.zip is already in/),
+    );
+    assert.deepEqual([readFileSync(other, "utf8"), readFileSync(shared.path).length], ["mine", 0]);
+    for (const id of ["sigma", "upsilon"]) {
+      const download = await mod(id, "1.0.0");
+      await install(job(download, three), []);
+      await install(job(download, four), []);
+    }
+    const both = [...(await named("sigma", three)), ...(await named("upsilon", three))];
+    const before = raycast.asked.length;
+    await withCli(
+      `if [[ "$*" == *"package rm"* && "$*" != *--yes* ]]; then echo 'error: shared. Run again with --yes' >&2; exit 1; fi`,
+      () => remove(both, "both"),
+    );
+    assert.match(raycast.asked[before + 1].message!, new RegExp(`sigma.*${run} four\\n.*upsilon.*${run} four`));
+    assert.deepEqual(await named("sigma", three), []);
     const into = { kind: "datapack" as const, world: `${run} world` };
     await assert.rejects(install(job(pack, three, into), []), /shared\.zip was added to .* in the meantime/);
     assert.equal(readFileSync(shared.path).length, 0);
