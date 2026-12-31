@@ -379,6 +379,8 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     const usual = join(process.env.HOME!, `${run} default`);
     const broken = join(process.env.HOME!, `${run} broken`);
     const meanwhile = join(process.env.HOME!, `${run} meanwhile`);
+    const stuck = join(process.env.HOME!, `${run} stuck`);
+    const ending = join(process.env.HOME!, `${run} ending`);
     const [steve, alex] = [1, 2].map((n) => `00000000-0000-0000-0000-00000000000${n}`);
     writeFileSync(usual, steve);
     writeFileSync(
@@ -388,6 +390,7 @@ echo "$*" >> "${calls}"
 case "$*" in
   "account list")
     printf 'Steve  offline  ${steve}\\nAlex  offline  ${alex}\\n' | sed "/$(cat "${usual}")/s/  offline/ (default)  offline/" ;;
+  "account use ${steve}") [ ! -e "${stuck}" ] && printf %s "$3" > "${usual}" ;;
   "account use "*) printf %s "$3" > "${usual}" ;;
   ps) [ ! -e "${broken}" ] ;;
   *outdated*)
@@ -395,7 +398,9 @@ case "$*" in
     if [ -e "${meanwhile}" ]; then "$0" cluster "$2" launch; fi ;;
   *launch*)
     sleep 1
+    if [ "$(cat "${ending}" 2>/dev/null)" = throws ]; then echo "error: no Java" >&2; exit 1; fi
     echo "played $2 as $(cat "${usual}")" >> "${calls}"
+    if [ "$(cat "${ending}" 2>/dev/null)" = closes ]; then exit 0; fi
     sleep 60 >/dev/null 2>&1 &
     echo $! > "${pid} $2"
     started=$(date -j -f "%a %b %d %T %Y" "$(LC_ALL=C ps -o lstart= -p $! | xargs)" +%s)
@@ -521,6 +526,35 @@ esac
         assert.equal((await getRunning()).length, 1);
         for (const running of await getRunning()) await kill(running);
         assert.deepEqual(await getRunning(), []);
+
+        writeFileSync(stuck, "");
+        for (const [how, title] of [
+          ["runs", /is running, but your usual account could not be set back/],
+          ["closes", /closed while loading/],
+          ["throws", /Could not launch/],
+          ["canceled", /Canceled launching/],
+          ["left over", /Could not launch/],
+        ] as const) {
+          writeFileSync(ending, how);
+          if (how !== "left over") {
+            writeFileSync(usual, steve);
+            stored.delete("swapped-account");
+          }
+          const controller = new AbortController();
+          if (how === "canceled") setTimeout(() => controller.abort(), 500);
+          const before = raycast.toasts.length;
+          await again(controller.signal);
+          const text = raycast.toasts.slice(before).map((toast) => `${toast.title} ${toast.message ?? ""}`);
+          assert.match(text.join("\n"), title);
+          assert.match(text.join("\n"), /your usual account could not be set back/, how);
+          for (const running of await getRunning()) await kill(running);
+        }
+        rmSync(stuck);
+        rmSync(ending);
+        await again();
+        assert.doesNotMatch(raycast.toasts.at(-1)!.title, /could not be set back/);
+        assert.deepEqual([readFileSync(usual, "utf8"), stored.has("swapped-account")], [steve, false]);
+        for (const running of await getRunning()) await kill(running);
       } finally {
         open.kill();
       }
