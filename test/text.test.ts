@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 import { environment } from "@raycast/api";
+import { isUnusable, runCli } from "../src/cli";
 import { copyRedacted, uploadLog } from "../src/copy";
 import { buildArgs, isRisky, parseHelp } from "../src/commands";
 import { looksLikeLink, parseLink } from "../src/links";
@@ -82,6 +83,17 @@ test("a log is only uploaded without the CLI after a warning", async (t) => {
   }
 });
 
+test("a downloaded CLI that may not run yet says so", async () => {
+  const cli = join(environment.supportPath, "oneclient-cli-darwin-aarch64");
+  writeFileSync(cli, "", { mode: 0o644 });
+  raycast.preferences.cli = cli;
+  try {
+    await assert.rejects(runCli(["ps"]), (error) => isUnusable(error) && /chmod \+x/.test((error as Error).message));
+  } finally {
+    delete raycast.preferences.cli;
+  }
+});
+
 test("links", () => {
   const type = (url: string) => {
     const link = parseLink(url);
@@ -129,6 +141,21 @@ test("a log hides a player who is no longer signed in", () => {
   const log = `--username, OldName, --uuid, ${id}\n<OldName> hi\nUUID of player OldName is ${id}`;
   assert.doesNotMatch(redact(log, [], {}, []), /OldName|0123/);
   assert.match(redact(log, [], { name: true }, []), /<OldName> hi/);
+});
+
+test("a log hides every form of a player and their addresses", () => {
+  const dashed = "01234567-89ab-cdef-0123-456789abcdef";
+  const plain = dashed.replaceAll("-", "");
+  const hide = (log: string) => redact(log, [], {}, ["Bob Smith"]);
+  for (const id of [dashed, plain])
+    assert.equal(hide(`--uuid ${id}\n${dashed} ${plain}`), "--uuid [censored]\n[censored] [censored]");
+  const joined = `Setting user: §aOldName\n<OldName> hi\nUUID of player OldName is ${dashed}`;
+  assert.doesNotMatch(hide(joined), /OldName|0123/);
+  assert.equal(redact("<OldName> hi", [], {}, [], joined), "<[censored]> hi");
+  assert.equal(hide("Setting user: null\nx is null"), "Setting user: null\nx is null");
+  assert.equal(hide("in C:\\Users\\Bob Smith\nnext"), "in C:\\Users\\[censored]\nnext");
+  const joins = "Bo[/203.0.113.7:5000] logged in, Connecting to 203.0.113.7, 25565, /[2001:db8:0:0:0:0:0:1%0]:5000";
+  assert.doesNotMatch(hide(joins), /203\.|2001/);
 });
 
 test("a log hides every kind of sign-in secret", () => {
@@ -186,6 +213,17 @@ test("a log hides every kind of sign-in secret", () => {
     "https://example.com/cb?code_verifier=S3CRET&pwd=S3CRET&pass=S3CRET&session=S3CRET",
     "to=https%3A%2F%2Fme%3AS3CRET%40example.com%2Fa",
     String.raw`{"token"\u003a"S3CRET",\u0022secret\u0022\u003a\u0022S3CRET\u0022}`,
+    String.raw`{"args":"[\"--accessToken\",\"S3CRET\",\"--password\",\"S3CRET\"]"}`,
+    "['--access_token', 'S3CRET', '--password', 'S3CRET S3CRET']",
+    "[--password, S3CRET, --session_id, S3CRET] --access-key S3CRET",
+    '--password "S3CRET S3CRET"',
+    "-Dhttp.proxyPass=S3CRET {accessKey=S3CRET, secret_key=S3CRET, xuid=S3CRET}",
+    "XBL3.0 x=S3CRET;S3CRET",
+    "https://discord.com/api/webhooks/123/S3CRET-a_b",
+    String.raw`https:\/\/me:S3CRET@example.com\/x`,
+    `failed with $2a$10$S3CRET${"a".repeat(30)}`,
+    `M${"T".repeat(23)}.S3CRET.${"a".repeat(30)}`,
+    "signed in as S3CRET.name+x@example.co.uk",
     `ghp_S3CRET${"a".repeat(20)} mrp_S3CRET${"a".repeat(20)}`,
     "-----BEGIN PRIVATE KEY-----\nS3CRET\nS3CRET\n-----END PRIVATE KEY-----",
   ];
@@ -199,6 +237,9 @@ test("a log hides every kind of sign-in secret", () => {
     "[12:00:01] [Render thread/INFO]: Loaded 12 tokens, tokenizer ready",
     "at net.minecraft.class_310.method_1514(class_310.java:888) ~[client.jar:?]",
     "Downloading https://cdn.modrinth.com/data/a/x.jar?v=1",
+    "java.base@21.0.1/java.lang.Thread.run(Unknown Source) sodium-fabric@0.6.13+mc1.21.jar a.b.C@1f2e3d",
+    "Using mixins.json:Foo@1.2.3.jar on /127.0.0.1:25565, version 1.2.3.4",
+    "at someverylongpackagename12.client.AnEvenLongerClassNameForThisTest(A.java:1)",
     "Unexpected token:\n[12:00:01] [main/INFO]: Loaded",
     "Unexpected token:\n\tat a.b(C.java:1)",
   ];
@@ -225,6 +266,9 @@ test("a log hides every kind of sign-in secret", () => {
     "%3A%2F%2F",
   ])
     redact(part.repeat(20_000), [], {}, []);
+  for (const part of ["a.", "a@", "a@b.", "/[1:", "M-", "--uuid\\", "UUID of player "])
+    redact(part.repeat(50_000), [], {}, []);
+  redact(Array.from({ length: 20_000 }, () => "Setting user: SamePlayer\n").join(""), [], {}, []);
   redact(`"token${"\\".repeat(200_000)}"token"${" ".repeat(200_000)}`, [], {}, []);
   assert.ok(Date.now() - started < 2000);
 });
@@ -310,7 +354,14 @@ test("a command's help becomes a form and its arguments", () => {
   ]);
   assert.throws(() => buildArgs(command, 3, {}), /Fill in name/);
   const risky = (path: string) => isRisky({ path: path.split(" "), about: "", fields: [], asks: false });
-  for (const path of ["world datapack add", "share cloud resolve", "share pull", "modpack add", "sync"])
+  for (const path of [
+    "world datapack add",
+    "share cloud resolve",
+    "share pull",
+    "modpack add",
+    "sync",
+    "folder dedicated",
+  ])
     assert.ok(risky(`cluster ${path}`), path);
   assert.ok(!risky("cluster package add") && !risky("cluster info"));
 });
@@ -392,6 +443,15 @@ test("a lock that was taken over is not removed by its old owner", async () => {
   );
   assert.ok(existsSync(lock));
   rmSync(lock, { recursive: true });
+  await inTurn(
+    async () => {
+      renameSync(lock, `${lock} old`);
+      mkdirSync(lock);
+    },
+    () => {},
+  );
+  assert.ok(existsSync(lock));
+  rmSync(lock, { recursive: true });
 });
 
 test("changes run one after another, also after one fails", async () => {
@@ -404,6 +464,20 @@ test("changes run one after another, also after one fails", async () => {
   };
   await Promise.allSettled([inOrder(work("a", 20)), inOrder(work("b", 1))]);
   assert.deepEqual(order, ["a starts", "a ends", "b starts", "b ends"]);
+});
+
+test("changes wait for the ones in another window", async () => {
+  const lock = join(environment.supportPath, "changing");
+  mkdirSync(lock);
+  let changed = false;
+  const change = inOrder(async () => {
+    changed = existsSync(lock);
+  });
+  await new Promise((next) => setTimeout(next, 500));
+  assert.equal(changed, false);
+  rmSync(lock, { recursive: true });
+  await change;
+  assert.deepEqual([changed, existsSync(lock)], [true, false]);
 });
 
 test("an old log that is gone or cut off is an error, not a crash", async () => {

@@ -90,6 +90,16 @@ test("broken and unfinished files", async () => {
   );
 });
 
+test("a file whose list of contents is damaged is refused", async () => {
+  const good = fabric("alpha", "1.0.0");
+  const last = good.lastIndexOf("PK\x01\x02", undefined, "latin1");
+  for (const at of [28, 30, 32]) {
+    const bad = Buffer.from(good);
+    bad.writeUInt16LE(bad.readUInt16LE(last + at) + 5, last + at);
+    await assert.rejects(readDownload(save(`list ${at}.jar`, bad)), /damaged/);
+  }
+});
+
 test("a small file can't freeze the reader or fill the memory", async () => {
   const blank = ["\n", "\r", "\r\n", "\u2028", " \n"].map((line) => line.repeat(200_000));
   const start = performance.now();

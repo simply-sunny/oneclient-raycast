@@ -243,6 +243,35 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     assert.deepEqual([await versionsOn("old", two), await versionsOn("fresh", two)], [["1.0.0"], []]);
   });
 
+  await t.test("a link that adds next to an old build never leaves both on, or both off", async () => {
+    await install(job(await mod("pair", "1.0.0"), two), await getContent([two]));
+    const [old] = await named("pair", two);
+    const next = await mod("pair", "2.0.0");
+    const added = `if [[ "$*" == *"package add"* ]]; then exec "$real" cluster ${two.id} package import --kind mod '${next.path}'; fi`;
+    const oldOff = `[[ "$*" == *"disable --force ${old.hash}"* ]]`;
+    await withCli(`${added}\nif ${oldOff}; then echo 'error: no' >&2; exit 1; fi`, () =>
+      assert.rejects(addPackage(two, "mr:pair"), /^Error: no$/),
+    );
+    assert.deepEqual(await versionsOn("pair", two), ["1.0.0"]);
+    const other = await mod("other", "1.0.0");
+    await withCli(
+      `${added.replace(next.path, other.path)}\nif ${oldOff}; then "$real" "$@"; echo 'error: closed' >&2; exit 1; fi`,
+      () => swap(old, { url: "https://modrinth.com/mod/other", kind: "mod" }),
+    );
+    assert.deepEqual([await versionsOn("pair", two), await versionsOn("other", two)], [[], ["1.0.0"]]);
+  });
+
+  await t.test("a build that came on while the question was open is turned off too", async () => {
+    const before = await getContent([two]);
+    await install(job(await mod("late", "2.0.0"), two), before);
+    await install(job(await mod("late", "3.0.0"), two), before);
+    assert.deepEqual(await versionsOn("late", two), ["3.0.0"]);
+    const both = await readDownload(save("both.jar", fabric(["late", "extra"], "4.0.0")));
+    await install(job(both, two), await getContent([two]));
+    await assert.rejects(install(job(await mod("late", "5.0.0"), two), before), /changed in the meantime/);
+    assert.deepEqual(await versionsOn("late", two), ["4.0.0"]);
+  });
+
   await t.test("a new instance is the one OneClient made", async () => {
     const made = await createInstance(`Pack #${one.id}`, "1.21.5", "fabric");
     assert.deepEqual([made.name, made.id === one.id], [`Pack #${one.id}`, false]);
@@ -381,6 +410,7 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     const meanwhile = join(process.env.HOME!, `${run} meanwhile`);
     const stuck = join(process.env.HOME!, `${run} stuck`);
     const ending = join(process.env.HOME!, `${run} ending`);
+    const slow = join(process.env.HOME!, `${run} slow`);
     const [steve, alex] = [1, 2].map((n) => `00000000-0000-0000-0000-00000000000${n}`);
     writeFileSync(usual, steve);
     writeFileSync(
@@ -389,6 +419,7 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
 echo "$*" >> "${calls}"
 case "$*" in
   "account list")
+    if [ -e "${slow}" ]; then sleep 3; fi
     printf 'Steve  offline  ${steve}\\nAlex  offline  ${alex}\\n' | sed "/$(cat "${usual}")/s/  offline/ (default)  offline/" ;;
   "account use ${steve}") [ ! -e "${stuck}" ] && printf %s "$3" > "${usual}" ;;
   "account use "*) printf %s "$3" > "${usual}" ;;
@@ -552,6 +583,19 @@ esac
         rmSync(stuck);
         rmSync(ending);
         await again();
+        for (const running of await getRunning()) await kill(running);
+
+        writeFileSync(slow, "");
+        writeFileSync(calls, "");
+        const early = new AbortController();
+        setTimeout(() => early.abort(), 500);
+        const asked = Date.now();
+        await again(early.signal);
+        assert.ok(Date.now() - asked < 2500);
+        assert.match(raycast.toasts.at(-1)!.title, /Canceled launching/);
+        assert.doesNotMatch(called(), /launch|account use/);
+        rmSync(slow);
+        await again();
         assert.doesNotMatch(raycast.toasts.at(-1)!.title, /could not be set back/);
         assert.deepEqual([readFileSync(usual, "utf8"), stored.has("swapped-account")], [steve, false]);
         for (const running of await getRunning()) await kill(running);
@@ -593,6 +637,30 @@ esac
     const on = (await named("zoomify", two)).filter((c) => c.enabled);
     assert.equal(on.length, 1);
     assert.notEqual(on[0].hash, local.hash);
+  });
+
+  await t.test("a link to an older version turns that version on", async () => {
+    for (const [slug, kind, loader] of [
+      ["modmenu", "mod", "fabric"],
+      ["fresh-animations", "resourcepack", "minecraft"],
+    ]) {
+      const url = `https://api.modrinth.com/v2/project/${slug}/version?loaders=["${loader}"]&game_versions=["1.21.5"]`;
+      const versions = (await (await fetch(url)).json()) as {
+        id: string;
+        project_id: string;
+        files: { url: string }[];
+      }[];
+      const [newest, older] = versions;
+      const on = async () =>
+        (await getContent([one])).filter((c) => c.enabled && c.project === newest.project_id).map((c) => c.file);
+      const file = ({ files }: typeof newest) => decodeURIComponent(files[0].url.split("/").pop()!);
+      const link = `https://modrinth.com/${kind}/${slug}/version/${older.id}`;
+      await addPackage(one, `mr:${slug}`);
+      assert.deepEqual(await on(), [file(newest)]);
+      await addPackage(one, link);
+      assert.deepEqual(await on(), [file(older)]);
+      await assert.rejects(addPackage(one, link), /already in/);
+    }
   });
 
   await t.test("a pasted project takes the place of what it replaces", async () => {
