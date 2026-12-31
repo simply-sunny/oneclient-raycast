@@ -149,6 +149,8 @@ test("a log hides every kind of sign-in secret", () => {
     "https://me:S3CRET@example.com/x",
     "--accessToken, S3CRET, --version, 1.21",
     "--accessToken=S3CRET",
+    "--password S3CRET --proxyPass S3CRET",
+    "https://example.com/a.jar?X-Amz-Credential=S3CRET&X-Amz-Signature=S3CRET",
     "(Session ID is token:S3CRET:S3CRET)",
   ];
   for (const line of secrets) {

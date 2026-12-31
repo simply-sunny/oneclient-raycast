@@ -276,6 +276,7 @@ test("oneclient", { skip: !enabled && "set ONECLIENT_TEST_HOME" }, async (t) => 
     const fake = join(process.env.HOME!, `${run} cli`);
     const usual = join(process.env.HOME!, `${run} default`);
     const broken = join(process.env.HOME!, `${run} broken`);
+    const meanwhile = join(process.env.HOME!, `${run} meanwhile`);
     const [steve, alex] = [1, 2].map((n) => `00000000-0000-0000-0000-00000000000${n}`);
     writeFileSync(usual, steve);
     writeFileSync(
@@ -287,7 +288,9 @@ case "$*" in
     printf 'Steve  offline  ${steve}\\nAlex  offline  ${alex}\\n' | sed "/$(cat "${usual}")/s/  offline/ (default)  offline/" ;;
   "account use "*) printf %s "$3" > "${usual}" ;;
   ps) [ ! -e "${broken}" ] ;;
-  *outdated*) sleep 1 ;;
+  *outdated*)
+    sleep 1
+    if [ -e "${meanwhile}" ]; then "$0" cluster "$2" launch; fi ;;
   *launch*)
     sleep 1
     echo "played $2 as $(cat "${usual}")" >> "${calls}"
@@ -350,6 +353,14 @@ esac
       assert.ok(next && next.pid !== game.pid);
       assert.match(called(), /account \S+2$|account use \S+2\n.*launch --detach\n/m);
       await kill(next);
+
+      writeFileSync(meanwhile, "");
+      writeFileSync(calls, "");
+      await launch(one, { update: true });
+      rmSync(meanwhile);
+      assert.equal(called().match(/^played/gm)!.length, 1);
+      assert.match(raycast.toasts.at(-1)!.title, /already running/);
+      for (const running of await getRunning()) await kill(running);
 
       writeFileSync(broken, "");
       await cancelLaunch(one);
@@ -504,7 +515,7 @@ esac
       paths.includes("cluster rename") && paths.includes("clusters create") && paths.length > 90,
       `${paths.length}`,
     );
-    assert.ok(!paths.some((p) => /bisect|log follow|^setup/.test(p)));
+    assert.ok(!paths.some((p) => /bisect|log follow|^setup|(package|world|datapack) rm$/.test(p)));
   });
 
   await t.test("logs of an instance that never ran", async () => {
